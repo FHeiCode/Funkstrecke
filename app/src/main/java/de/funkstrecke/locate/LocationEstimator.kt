@@ -45,6 +45,12 @@ object LocationEstimator {
         val measurements: Int,
     )
 
+    /** Methode der Rückfallebene: pegelgewichteter Schwerpunkt der Messorte */
+    const val METHOD_CENTROID = "Schwerpunkt (grob)"
+
+    /** Schwerpunkt aus weniger als 4 Messorten oder Messorten innerhalb von 60 m */
+    const val METHOD_ONE_PLACE = "Schwerpunkt (ein Ort)"
+
     private const val MIN_DISTANCE = 15.0
     private const val BIN_SIZE = 20.0
     /**
@@ -149,8 +155,10 @@ object LocationEstimator {
             measurements = usable.size,
         )
 
-        val fallback = result(cx, cy, max(300.0, spread * 1.5), "Schwerpunkt (grob)")
-        if (spots < 4 || spread < 60.0) return fallback
+        val fallback = result(cx, cy, max(300.0, spread * 1.5), METHOD_CENTROID)
+        // Nur von einem Ort aus gemessen (z. B. immer an der Homebase): Der Schwerpunkt ist dann der eigene
+        // Standort, nicht der der Station. Eigene Kennzeichnung, damit die Bewertung das erkennt.
+        if (spots < 4 || spread < 60.0) return result(cx, cy, max(300.0, spread * 1.5), METHOD_ONE_PLACE)
 
         val problem = Problem(obs, params, taModel.sigmaM)
 
@@ -414,6 +422,7 @@ fun localizeMethod(method: String): String =
     } else {
         method
             .replace("Schwerpunkt (grob)", "centroid (rough)")
+            .replace("Schwerpunkt (ein Ort)", "centroid (one place)")
             .replace("(Pegel + TA)", "(signal + TA)")
             .replace("(Pegel)", "(signal)")
             .replace("mehrdeutig – aus anderer Richtung messen", "ambiguous – measure from another direction")

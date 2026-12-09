@@ -36,7 +36,8 @@ const val NEIGHBOUR_MATCH_MAX_M = 10_000.0
  *    - höchstens [NEIGHBOUR_MATCH_MAX_M] von [here] (eigene Position, sonst verbundene Station) entfernt ist.
  *    Bei mehreren Treffern (PCI-Wiederholung) gewinnt die nächste; Stationen, die diese Zelle mit
  *    Cell-ID kennen, gehen vor. Ohne jeden Bezugspunkt gewinnt die zuletzt gesehene.
- *    Mögliche Artefakte werden nie als Nachbar markiert.
+ *    Mögliche Artefakte und Stationen, deren Position nur ein Schwerpunkt der Messorte ist (außer
+ *    zuverlässige), werden nie als Nachbar markiert.
  */
 fun matchLiveCells(located: List<BaseStation>, live: List<CellRecord>, here: Pair<Double, Double>? = null): LiveMatches {
     if (live.isEmpty()) return LiveMatches.EMPTY
@@ -46,7 +47,10 @@ fun matchLiveCells(located: List<BaseStation>, live: List<CellRecord>, here: Pai
     val byId = HashMap<String, BaseStation>()
     val byRadio = HashMap<String, MutableList<Pair<BaseStation, CellEntity>>>()
     for (s in located) {
-        val rated = s.assessment.reliability != Reliability.ARTEFACT
+        // Nur Stationen mit echter Ortung: Ein Schwerpunkt der Messorte liegt dort, wo man gemessen hat
+        // (oft an der Homebase), nicht an der Station. Ausnahme: zuverlässig (OpenCelliD- oder OSM-bestätigt).
+        val centroidOnly = s.estimate?.isCentroid == true && s.assessment.reliability != Reliability.RELIABLE
+        val rated = s.assessment.reliability != Reliability.ARTEFACT && !centroidOnly
         for (c in s.allCellEntities) {
             if (c.cellId != null) byId.putIfAbsent(c.id, s)
             if (rated && c.pci != null && c.arfcn != null) {
