@@ -45,7 +45,13 @@ enum class Reliability {
         }
 }
 
-data class Assessment(val reliability: Reliability, val reason: String)
+data class Assessment(val reliability: Reliability, val reason: String, val onePlace: Boolean = false)
+
+/** Schätzung nur aus Messungen an einem Ort (Methode aus [de.funkstrecke.locate.LocationEstimator]) */
+val EstimateEntity.isOnePlace: Boolean get() = method.startsWith(de.funkstrecke.locate.LocationEstimator.METHOD_ONE_PLACE)
+
+/** Schätzung nur über einen Schwerpunkt (grob oder von einem Ort), keine echte Ortung */
+val EstimateEntity.isCentroid: Boolean get() = method.startsWith("Schwerpunkt")
 
 private fun m(v: Double) = formatDistance(v)
 
@@ -55,6 +61,11 @@ fun assessCell(station: BaseStation, cell: CellEntity): Assessment {
     // OpenCelliD zählt je Station: Schwerpunkt der plausiblen Zellen, nach Messungen gewichtet.
     val ocidDistance = station.ocidDistanceM
     return when {
+        // Nur von einem Ort aus gemessen: Die Position ist der eigene Standort, nicht die Station. Auch ein
+        // OSM-Mast oder OpenCelliD-Eintrag in der Nähe wäre Zufall (dichte Städte). Wird nicht automatisch
+        // als Artefakt entfernt (siehe Suspects.syncArtefacts).
+        e != null && e.isOnePlace ->
+            Assessment(Reliability.ARTEFACT, tr("nur von einem Ort gemessen", "measured from one place only"), onePlace = true)
         e != null && e.radiusM < RELIABLE_RADIUS_M ->
             Assessment(Reliability.RELIABLE, tr("Standort auf ±${m(e.radiusM)} geschätzt", "location estimated to ±${m(e.radiusM)}"))
         ocidDistance != null && ocidDistance <= OCID_MATCH_M ->

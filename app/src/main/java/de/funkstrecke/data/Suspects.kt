@@ -128,7 +128,9 @@ object Suspects {
         val noLongerArtefact = ArrayList<String>()
         for (s in stations) {
             val keys = s.cells.map { it.groupKey }.distinct()
-            if (s.assessment.reliability == Reliability.ARTEFACT) {
+            // Nur von einem Ort gemessen (z. B. Homebase) ist kein Artefakt im Sinne des Aufräumens: Diese
+            // Stationen würden dort ständig neu gehört und sonst alle markiert.
+            if (s.assessment.reliability == Reliability.ARTEFACT && !s.assessment.onePlace) {
                 if (keys.any { it in known }) continue
                 val pos = s.estimate?.let { it.latitude to it.longitude }
                     ?: dao.centroid(keys).let { c -> if (c.lat != null && c.lon != null) c.lat to c.lon else null }

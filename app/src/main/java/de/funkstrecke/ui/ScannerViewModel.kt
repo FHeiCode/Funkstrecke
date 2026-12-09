@@ -90,6 +90,11 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 Recorder.recomputeAll(db)
                 prefs.edit().putBoolean(RECOMPUTE_ADOPTION, true).apply()
             }
+            // Einmalig neu rechnen, damit Schätzungen „von einem Ort“ als solche erkannt werden.
+            if (!prefs.getBoolean(RECOMPUTE_ONE_PLACE, false)) {
+                Recorder.recomputeAll(db)
+                prefs.edit().putBoolean(RECOMPUTE_ONE_PLACE, true).apply()
+            }
             if (System.currentTimeMillis() - learnedAt > 24 * 3600 * 1000L) learnSignalModel()
         }
         // … und jedes Mal, wenn neue Kacheln angekommen sind (gesammelt, höchstens alle paar Sekunden).
@@ -458,5 +463,6 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMPUTE_TA_FIX = "recomputed_after_ta_fix"
         const val RECOMPUTE_TERRAIN = "recomputed_with_terrain"
         const val RECOMPUTE_ADOPTION = "recomputed_with_neighbour_adoption"
+        const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place"
     }
 }
