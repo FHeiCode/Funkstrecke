@@ -373,12 +373,7 @@ fun OsmMap(
         if (!LocationHelper.hasPermission(context)) {
             null
         } else {
-            val provider = GpsMyLocationProvider(context).apply {
-                // Sparsam: Position für den roten Punkt höchstens alle 3 s bzw. nach 5 m
-                locationUpdateMinTime = 3_000L
-                locationUpdateMinDistance = 5f
-            }
-            MyLocationNewOverlay(provider, mapView).apply {
+            PositionOverlay(newLocationProvider(context), mapView).apply {
                 val overlay = this
                 val dot = positionBitmap(context)
                 setPersonIcon(dot)
@@ -451,7 +446,7 @@ fun OsmMap(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     mapView.onResume()
-                    positionOverlay?.enableMyLocation()
+                    positionOverlay?.enableSafely(context)
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     positionOverlay?.disableMyLocation()
@@ -461,7 +456,7 @@ fun OsmMap(
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) positionOverlay?.enableMyLocation()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) positionOverlay?.enableSafely(context)
         onDispose {
             lifecycle.removeObserver(observer)
             positionOverlay?.disableMyLocation()
@@ -555,4 +550,32 @@ fun OsmMap(
             }
         },
     )
+}
+
+// Sparsam: Position für den roten Punkt höchstens alle 3 s bzw. nach 5 m
+private fun newLocationProvider(context: android.content.Context) = GpsMyLocationProvider(context).apply {
+    locationUpdateMinTime = 3_000L
+    locationUpdateMinDistance = 5f
+}
+
+// Issue #29: Löst sich die Karte vom Fenster (Wechsel der Ansicht), zerstört osmdroid den Positionsgeber
+// und setzt ihn auf null. Beim nächsten ON_RESUME stürzte enableMyLocation() dann ab. Deshalb den Geber
+// bei Bedarf neu setzen; Fehler dürfen die App nie beenden.
+private fun PositionOverlay.enableSafely(context: android.content.Context) {
+    try {
+        if (myLocationProvider == null) restoreProvider(newLocationProvider(context))
+        enableMyLocation()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("OsmMap", "Eigene Position nicht aktivierbar", e)
+    }
+}
+
+// setMyLocationProvider ist in osmdroid geschützt, deshalb eine kleine Unterklasse (Issue #29).
+private class PositionOverlay(
+    provider: GpsMyLocationProvider,
+    mapView: MapView,
+) : MyLocationNewOverlay(provider, mapView) {
+    fun restoreProvider(provider: GpsMyLocationProvider) = setMyLocationProvider(provider)
 }
