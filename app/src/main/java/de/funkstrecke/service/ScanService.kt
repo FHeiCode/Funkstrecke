@@ -150,6 +150,7 @@ class ScanService : Service() {
             }
         }
         if (started) return START_NOT_STICKY
+        de.funkstrecke.util.CrashLog.install(this)
         SettingsStore.init(this)
         de.funkstrecke.radio.Operators.init(this)
         EndcMonitor.start(this)
