@@ -364,6 +364,10 @@ fun OsmMap(
             controller.setZoom(6.0)
             controller.setCenter(GeoPoint(51.16, 10.45))
             overlays.add(CopyrightOverlay(context))
+            // Issue #29 – Absturz „You must pass an IMyLocationProvider“: osmdroid räumt die Karte sonst beim
+            // Abhängen vom Fenster (z. B. Screenwechsel) selbst ab und löscht dabei die Standortquelle
+            // der gemerkten Positionsanzeige. Aufgeräumt wird nur noch in onDispose unten.
+            setDestroyMode(false)
         }
     }
     val fitted = remember { AtomicBoolean(false) }
@@ -451,7 +455,7 @@ fun OsmMap(
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     mapView.onResume()
-                    positionOverlay?.enableMyLocation()
+                    positionOverlay?.enableSafely()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     positionOverlay?.disableMyLocation()
@@ -461,12 +465,16 @@ fun OsmMap(
             }
         }
         lifecycle.addObserver(observer)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) positionOverlay?.enableMyLocation()
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) positionOverlay?.enableSafely()
         onDispose {
             lifecycle.removeObserver(observer)
             positionOverlay?.disableMyLocation()
-            mapView.onDetach()
         }
+    }
+    // Karte erst endgültig abbauen, wenn sie die Oberfläche verlässt – nicht schon, wenn nur der
+    // Lifecycle wechselt. Sonst wäre die Positionsanzeige danach ohne Standortquelle (Absturz).
+    DisposableEffect(Unit) {
+        onDispose { mapView.onDetach() }
     }
 
     LaunchedEffect(recenterKey) {
@@ -555,4 +563,13 @@ fun OsmMap(
             }
         },
     )
+}
+
+/** Standort einschalten, ohne die App abstürzen zu lassen, falls die Standortquelle schon abgebaut ist. */
+private fun MyLocationNewOverlay.enableSafely() {
+    try {
+        enableMyLocation()
+    } catch (e: RuntimeException) {
+        android.util.Log.w("OsmMap", "Eigene Position nicht verfügbar", e)
+    }
 }
