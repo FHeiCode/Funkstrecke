@@ -17,6 +17,11 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +62,7 @@ private val tabs = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        de.funkstrecke.util.CrashLog.install(this)
         SettingsStore.init(this)
         de.funkstrecke.radio.Operators.init(this)
         Lang.init(this)
@@ -76,6 +82,8 @@ class MainActivity : ComponentActivity() {
                 val showTabs = tabs.any { it.route == route }
 
                 fun openStation(key: String) = nav.navigate("station/${Uri.encode(key)}")
+
+                CrashReportDialog()
 
                 Scaffold(
                     bottomBar = {
@@ -142,4 +150,51 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_START_RECORDING = "de.funkstrecke.START_RECORDING"
     }
+}
+
+/** Zeigt nach einem Absturz einmal den Bericht, zum Teilen mit der Entwicklung. */
+@androidx.compose.runtime.Composable
+private fun CrashReportDialog() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var report by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { de.funkstrecke.util.CrashLog.pending(context) }
+    }
+    val text = report ?: return
+    fun close() {
+        de.funkstrecke.util.CrashLog.markShown(context)
+        report = null
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text(de.funkstrecke.util.tr("Funkstrecke wurde beendet", "Funkstrecke was closed")) },
+        text = {
+            androidx.compose.foundation.layout.Column(
+                Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+            ) {
+                Text(
+                    de.funkstrecke.util.tr(
+                        "Beim letzten Mal ist die App abgestürzt oder wurde von Android beendet. Bitte teile den Bericht, damit die Ursache gefunden werden kann.",
+                        "Last time the app crashed or was closed by Android. Please share the report so the cause can be found.",
+                    ),
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(8.dp))
+                Text(text.take(4_000), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Funkstrecke Absturzbericht")
+                    putExtra(android.content.Intent.EXTRA_TEXT, text)
+                }
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, null)) }
+                close()
+            }) { Text(de.funkstrecke.util.tr("Teilen", "Share")) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { close() }) { Text(de.funkstrecke.util.tr("Schließen", "Close")) }
+        },
+    )
 }
