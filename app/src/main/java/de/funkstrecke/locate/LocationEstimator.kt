@@ -51,6 +51,9 @@ object LocationEstimator {
     /** Schwerpunkt aus weniger als 4 Messorten oder Messorten innerhalb von 60 m */
     const val METHOD_ONE_PLACE = "Schwerpunkt (ein Ort)"
 
+    /** Messorte innerhalb dieses Abstands vom Schwerpunkt gelten als ein Ort (GPS-Streuung drinnen) */
+    const val ONE_PLACE_SPREAD_M = 100.0
+
     private const val MIN_DISTANCE = 15.0
     private const val BIN_SIZE = 20.0
     /**
@@ -158,7 +161,10 @@ object LocationEstimator {
         val fallback = result(cx, cy, max(300.0, spread * 1.5), METHOD_CENTROID)
         // Nur von einem Ort aus gemessen (z. B. immer an der Homebase): Der Schwerpunkt ist dann der eigene
         // Standort, nicht der der Station. Eigene Kennzeichnung, damit die Bewertung das erkennt.
-        if (spots < 4 || spread < 60.0) return result(cx, cy, max(300.0, spread * 1.5), METHOD_ONE_PLACE)
+        // Entscheidend ist die Ausdehnung, nicht die Zahl der Messorte: Im ICE liegen oft nur 2–3 Messorte
+        // vor, aber Hunderte Meter auseinander. Die zählten mit „weniger als 4 Messorte“ fälschlich als ein Ort.
+        if (spread < ONE_PLACE_SPREAD_M) return result(cx, cy, max(300.0, spread * 1.5), METHOD_ONE_PLACE)
+        if (spots < 4) return fallback
 
         val problem = Problem(obs, params, taModel.sigmaM)
 
