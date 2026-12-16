@@ -463,6 +463,6 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMPUTE_TA_FIX = "recomputed_after_ta_fix"
         const val RECOMPUTE_TERRAIN = "recomputed_with_terrain"
         const val RECOMPUTE_ADOPTION = "recomputed_with_neighbour_adoption"
-        const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place"
+        const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place_spread"
     }
 }
