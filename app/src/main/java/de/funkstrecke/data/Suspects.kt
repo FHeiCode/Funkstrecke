@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.cos
@@ -37,6 +38,7 @@ data class LatLon(val lat: Double?, val lon: Double?)
 
 @Dao
 interface SuspectDao {
+    @Transaction
     @Query("SELECT * FROM suspects WHERE clearedAt IS NULL")
     fun observe(): Flow<List<SuspectEntity>>
 

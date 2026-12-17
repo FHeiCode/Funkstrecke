@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -221,10 +222,10 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     val stations: StateFlow<List<BaseStation>> = combine(
         combine(
-            dao.observeCells(),
-            dao.observeEstimates(),
-            dao.observeCentroids(),
-            dao.observeOcid(),
+            dao.observeCells().cursorSafe(),
+            dao.observeEstimates().cursorSafe(),
+            dao.observeCentroids().cursorSafe(),
+            dao.observeOcid().cursorSafe(),
             osmIndex,
         ) { cells, estimates, centroids, ocid, osm ->
             buildStations(cells, estimates, centroids, ocid, osm)
@@ -252,7 +253,8 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val cellCount: StateFlow<Int> = dao.observeCells().map { it.size }
+    // Nur die Anzahl abfragen, nicht die ganze Tabelle laden.
+    val cellCount: StateFlow<Int> = dao.observeCellCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** Abdeckungsfelder aller Betreiber; wird nur berechnet, solange die Karte sie anzeigt. */
@@ -465,4 +467,14 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMPUTE_ADOPTION = "recomputed_with_neighbour_adoption"
         const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place_spread"
     }
+}
+
+/**
+ * Sicherheitsnetz für große Listen aus der Datenbank: Scheitert das Lesen an einem Fehler des
+ * CursorWindow (Tabelle wurde während des Lesens geändert), kurz warten und neu lesen statt abzustürzen.
+ */
+private fun <T> kotlinx.coroutines.flow.Flow<T>.cursorSafe(): kotlinx.coroutines.flow.Flow<T> = retry(5) { e ->
+    val retry = e is IllegalStateException && e.message?.contains("CursorWindow") == true
+    if (retry) kotlinx.coroutines.delay(500)
+    retry
 }
