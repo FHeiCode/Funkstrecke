@@ -9,6 +9,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
@@ -94,8 +95,15 @@ data class EstimateEntity(
 
 @Dao
 interface CellDao {
+    // Große Listen in einer Transaktion lesen: Sonst kann Android sie in mehreren Stücken (CursorWindow)
+    // nachladen, und wenn dazwischen Zeilen gelöscht werden, stürzt das Lesen ab („Couldn't read row …“).
+    // Gilt für alle beobachteten Listen in dieser Datei.
+    @Transaction
     @Query("SELECT * FROM cells ORDER BY lastSeen DESC")
     fun observeCells(): Flow<List<CellEntity>>
+
+    @Query("SELECT COUNT(*) FROM cells")
+    fun observeCellCount(): Flow<Int>
 
     @Query("SELECT * FROM cells WHERE id = :id")
     suspend fun getCell(id: String): CellEntity?
@@ -129,13 +137,18 @@ interface CellDao {
     @Query("SELECT * FROM measurements WHERE groupKey = :groupKey ORDER BY time DESC LIMIT :limit")
     suspend fun measurementsForGroup(groupKey: String, limit: Int): List<MeasurementEntity>
 
+
+    @Transaction
     @Query("SELECT * FROM measurements WHERE groupKey = :groupKey ORDER BY time DESC LIMIT :limit")
     fun observeMeasurementsForGroup(groupKey: String, limit: Int): Flow<List<MeasurementEntity>>
 
+
+    @Transaction
     @Query("SELECT * FROM estimates")
     fun observeEstimates(): Flow<List<EstimateEntity>>
 
     /** Mittelpunkt der Messorte je Zelle, für die Zuordnung über die PCI-Gruppe */
+    @Transaction
     @Query(
         "SELECT cellKey, AVG(latitude) AS latitude, AVG(longitude) AS longitude, COUNT(*) AS n " +
             "FROM measurements WHERE accuracyM IS NULL OR accuracyM <= 100 GROUP BY cellKey",
@@ -146,6 +159,7 @@ interface CellDao {
      * Abdeckung: genaue Messpunkte je ~50-m-Feld, Betreiber und Technik zusammengefasst.
      * Rastergröße wie COVERAGE_LAT_STEP / COVERAGE_LON_STEP (Room erlaubt hier keine Konstanten-Ausdrücke).
      */
+    @Transaction
     @Query(
         "SELECT c.mcc AS mcc, c.mnc AS mnc, c.rat AS rat, " +
             "CAST(m.latitude / 0.00045 AS INTEGER) AS latIdx, " +
@@ -168,6 +182,7 @@ interface CellDao {
     suspend fun servingTaPoints(): List<TaPoint>
 
     /** 5G-NSA-Abdeckung: bester EN-DC-Zustand je ~50-m-Feld und Betreiber der verbundenen Zelle. */
+    @Transaction
     @Query(
         "SELECT c.mcc AS mcc, c.mnc AS mnc, " +
             "CAST(m.latitude / 0.00045 AS INTEGER) AS latIdx, " +
@@ -180,6 +195,8 @@ interface CellDao {
     )
     fun observeEndcCoverage(): Flow<List<EndcTile>>
 
+
+    @Transaction
     @Query("SELECT * FROM measurements WHERE groupKey IN (:groupKeys) ORDER BY time DESC LIMIT :limit")
     fun observeMeasurementsForGroups(groupKeys: List<String>, limit: Int): Flow<List<MeasurementEntity>>
 
@@ -199,6 +216,8 @@ interface CellDao {
     @Query("DELETE FROM cells")
     suspend fun clearCells()
 
+
+    @Transaction
     @Query("SELECT * FROM opencellid")
     fun observeOcid(): Flow<List<OcidEntity>>
 

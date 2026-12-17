@@ -7,6 +7,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import androidx.room.withTransaction
 import de.funkstrecke.util.tr
@@ -69,12 +70,15 @@ data class OsmTileEntity(
 
 @Dao
 interface OsmDao {
+    @Transaction
     @Query("SELECT * FROM osm_masts")
     fun observeMasts(): Flow<List<OsmMastEntity>>
 
     @Query("SELECT * FROM osm_masts")
     suspend fun allMasts(): List<OsmMastEntity>
 
+
+    @Transaction
     @Query("SELECT tile FROM osm_tiles WHERE fetchedAt >= :since")
     fun observeFreshTiles(since: Long): Flow<List<String>>
 
