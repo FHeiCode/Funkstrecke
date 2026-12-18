@@ -161,6 +161,25 @@ fun SettingsScreen(vm: ScannerViewModel, onBack: () -> Unit, onHomeBase: () -> U
                         )
                     }
                 }
+                Spacer(Modifier.height(4.dp))
+                FieldTitle(tr("In Fahrt scannen alle", "When travelling scan every"))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 50, 150, 400).forEach { v ->
+                        FilterChip(
+                            selected = settings.recordTargetM == v,
+                            onClick = { SettingsStore.update { it.copy(recordTargetM = v) } },
+                            label = { Text(if (v == 0) tr("aus", "off") else "$v m") },
+                        )
+                    }
+                }
+                Hint(
+                    tr(
+                        "Bei schneller Fahrt wird nach Strecke statt nach Zeit gescannt, höchstens alle ${settings.recordMinIntervalS} s. " +
+                            "Im ICE gibt das etwa alle 250 m einen Messpunkt statt alle 800 m.",
+                        "When travelling fast, scans follow distance instead of time, at most every ${settings.recordMinIntervalS} s. " +
+                            "On a high-speed train this gives a point about every 250 m instead of every 800 m.",
+                    ),
+                )
                 Hint(
                     tr("Im Stand bringen weitere Scans kaum neue Information für die Standortschätzung. ", "When standing still, further scans add little information for the location estimate. ") +
                         tr("Ein Mindestabstand spart deshalb Akku, ohne die Schätzung zu verschlechtern.", "A minimum distance therefore saves battery without degrading the estimate."),

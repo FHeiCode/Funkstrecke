@@ -1,5 +1,5 @@
-Absturz beim Lesen der Zellen behoben
+Messtakt nach Geschwindigkeit
 
-- Die App konnte abstürzen, wenn sie die Zellenliste las, während gleichzeitig Zellen gelöscht oder geändert wurden (z. B. beim Aufräumen verdächtiger Stationen oder beim Neurechnen). Große Listen werden jetzt in einem Stück gelesen.
-- Falls das Lesen trotzdem einmal scheitert, versucht die App es kurz danach erneut, statt abzustürzen.
-- Die Zellenzahl wird direkt gezählt, ohne die ganze Tabelle zu laden.
+- In Fahrt misst die App nach Strecke statt nach Zeit: Ausgewogen alle 150 m (höchstens alle 3 s), Genau alle 50 m (höchstens alle 2 s), Sparsam alle 400 m (höchstens alle 5 s). Im ICE gibt das etwa alle 250 m einen Messpunkt statt alle 800 m.
+- Ab 30 km/h fragt die App das GPS jede Sekunde ab, unter 20 km/h wieder im normalen Takt.
+- Neue Einstellung „In Fahrt scannen alle“ (aus, 50, 150, 400 m). Zu Fuß und im Stand ändert sich nichts.

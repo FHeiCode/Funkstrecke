@@ -207,9 +207,39 @@ class ScanService : Service() {
     private fun playServicesAvailable(): Boolean =
         GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this) == ConnectionResult.SUCCESS
 
-    /** Positionsintervall: so oft wie gescannt wird, aber nie seltener als alle 10 s, damit Stillstand und Weiterfahrt schnell erkannt werden. */
+    /**
+     * Positionsintervall: so oft wie gescannt wird, aber nie seltener als alle 10 s, damit Stillstand und
+     * Weiterfahrt schnell erkannt werden. Bei schneller Fahrt jede Sekunde, damit nach Strecke gescannt werden kann.
+     */
     private fun locationIntervalMs(): Long =
-        (SettingsStore.current.recordIntervalS * 1000L).coerceIn(2_000L, 10_000L)
+        if (fastLocation) FAST_LOCATION_INTERVAL_MS else (SettingsStore.current.recordIntervalS * 1000L).coerceIn(2_000L, 10_000L)
+
+    /** GPS im schnellen Takt (schnelle Fahrt) */
+    private var fastLocation = false
+
+    /** GPS-Takt an die Geschwindigkeit anpassen (mit Abstand zwischen Ein- und Ausschalten, damit er nicht springt). */
+    private fun adaptLocationRate(location: Location) {
+        if (SettingsStore.current.recordTargetM <= 0) {
+            if (fastLocation) switchLocationRate(false)
+            return
+        }
+        val speed = if (location.hasSpeed()) location.speed else return
+        when {
+            !fastLocation && speed >= FAST_ON_SPEED -> switchLocationRate(true)
+            fastLocation && speed < FAST_OFF_SPEED -> switchLocationRate(false)
+        }
+    }
+
+    private fun switchLocationRate(fast: Boolean) {
+        fastLocation = fast
+        if (!tracking) return
+        // Nicht aus dem laufenden Callback heraus neu anmelden.
+        android.os.Handler(Looper.getMainLooper()).post {
+            if (!tracking) return@post
+            stopLocationUpdates()
+            startLocationUpdates()
+        }
+    }
 
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates(): Boolean {
@@ -293,8 +323,12 @@ class ScanService : Service() {
                 lastPreciseFixAt = if (precise) now else it.lastPreciseFixAt,
             )
         }
+        adaptLocationRate(location)
         if (scanJob?.isActive == true) return
-        if (now - lastScanAt < settings.recordIntervalS * 1000L - 500) return
+        // Takt nach Geschwindigkeit: in Fahrt nach Strecke (Zielstrecke), sonst nach Zeit. Die Geschwindigkeit
+        // aus dem GPS (Doppler) ist auch bei ungenauer Position brauchbar, z. B. im ICE hinter beschichteten Scheiben.
+        val speed = if (location.hasSpeed()) location.speed else null
+        if (now - lastScanAt < settings.recordIntervalMs(speed) - 500) return
 
         if (precise) {
             // Bewegung nur zählen, wenn sie größer ist als Mindestabstand UND Ungenauigkeit beider Positionen,
@@ -484,6 +518,11 @@ class ScanService : Service() {
 
         /** Unterhalb dieser Geschwindigkeit (m/s ≈ 11 km/h) lohnt keine Hochrechnung */
         private const val MIN_EXTRAPOLATION_SPEED = 3f
+
+        /** Schneller GPS-Takt ab 30 km/h, zurück unter 20 km/h */
+        private const val FAST_ON_SPEED = 8.3f
+        private const val FAST_OFF_SPEED = 5.6f
+        private const val FAST_LOCATION_INTERVAL_MS = 1_000L
         private const val MAX_EXTRAPOLATION_S = 10.0
 
         /** Grobe Messpunkte bis zu dieser Genauigkeit speichern (für das Protokoll; die Schätzung nutzt sie nicht). */
