@@ -16,29 +16,44 @@ data class ScanSettings(
     val liveIntervalS: Int = 5,
     /** Modem um eine frische Messung bitten statt den letzten Stand zu lesen */
     val forceRefresh: Boolean = true,
-)
+    /**
+     * Aufzeichnung nach Strecke: In Fahrt schon nach so vielen Metern scannen statt erst nach
+     * [recordIntervalS] (0 = aus). Im ICE sonst nur alle 800 m ein Messpunkt.
+     */
+    val recordTargetM: Int = 150,
+    /** Schnellster Takt bei schneller Fahrt (Sekunden); das Modem braucht 1–2 s für eine frische Messung */
+    val recordMinIntervalS: Int = 3,
+) {
+    /** Scan-Abstand in ms für die Geschwindigkeit [speedMs] (m/s, null = unbekannt). */
+    fun recordIntervalMs(speedMs: Float?): Long {
+        val max = recordIntervalS * 1000L
+        if (recordTargetM <= 0 || speedMs == null || speedMs < 0.5f) return max
+        val byDistance = (recordTargetM / speedMs * 1000).toLong()
+        return byDistance.coerceIn(minOf(recordMinIntervalS * 1000L, max), max)
+    }
+}
 
 enum class ScanPreset(private val de: String, private val en: String, private val descDe: String, private val descEn: String, val settings: ScanSettings) {
     PRECISE(
         "Genau",
         "Precise",
-        "Scan alle 3 s, auch im Stand. Höchster Verbrauch.",
-        "Scan every 3 s, even when standing still. Highest consumption.",
-        ScanSettings(recordIntervalS = 3, recordMinDistanceM = 0, liveIntervalS = 3, forceRefresh = true),
+        "Scan alle 3 s, auch im Stand; in Fahrt alle 50 m (höchstens alle 2 s). Höchster Verbrauch.",
+        "Scan every 3 s, even when standing still; when travelling every 50 m (at most every 2 s). Highest consumption.",
+        ScanSettings(recordIntervalS = 3, recordMinDistanceM = 0, liveIntervalS = 3, forceRefresh = true, recordTargetM = 50, recordMinIntervalS = 2),
     ),
     BALANCED(
         "Ausgewogen",
         "Balanced",
-        "Scan alle 10 s, nur wenn du dich 15 m bewegt hast.",
-        "Scan every 10 s, only after you have moved 15 m.",
-        ScanSettings(recordIntervalS = 10, recordMinDistanceM = 15, liveIntervalS = 5, forceRefresh = true),
+        "Scan alle 10 s, nur wenn du dich 15 m bewegt hast; in Fahrt alle 150 m (höchstens alle 3 s).",
+        "Scan every 10 s, only after you have moved 15 m; when travelling every 150 m (at most every 3 s).",
+        ScanSettings(recordIntervalS = 10, recordMinDistanceM = 15, liveIntervalS = 5, forceRefresh = true, recordTargetM = 150, recordMinIntervalS = 3),
     ),
     SAVER(
         "Sparsam",
         "Saver",
-        "Scan alle 30 s nach 50 m Bewegung, Zellwerte aus dem Zwischenspeicher des Modems.",
-        "Scan every 30 s after 50 m of movement, cell values from the modem cache.",
-        ScanSettings(recordIntervalS = 30, recordMinDistanceM = 50, liveIntervalS = 15, forceRefresh = false),
+        "Scan alle 30 s nach 50 m Bewegung, in Fahrt alle 400 m (höchstens alle 5 s), Zellwerte aus dem Zwischenspeicher des Modems.",
+        "Scan every 30 s after 50 m of movement, when travelling every 400 m (at most every 5 s), cell values from the modem cache.",
+        ScanSettings(recordIntervalS = 30, recordMinDistanceM = 50, liveIntervalS = 15, forceRefresh = false, recordTargetM = 400, recordMinIntervalS = 5),
     ),
     ;
 
@@ -146,7 +161,19 @@ object SettingsStore {
             recordMinDistanceM = p.getInt("recordMinDistanceM", defaults.recordMinDistanceM),
             liveIntervalS = p.getInt("liveIntervalS", defaults.liveIntervalS),
             forceRefresh = p.getBoolean("forceRefresh", defaults.forceRefresh),
-        )
+            recordTargetM = p.getInt("recordTargetM", defaults.recordTargetM),
+            recordMinIntervalS = p.getInt("recordMinIntervalS", defaults.recordMinIntervalS),
+        ).let { s ->
+            // Bisher gespeicherte Profile ohne die neuen Werte: Werte des passenden Profils übernehmen.
+            if (p.contains("recordTargetM")) {
+                s
+            } else {
+                ScanPreset.entries.firstOrNull {
+                    it.settings.recordIntervalS == s.recordIntervalS && it.settings.recordMinDistanceM == s.recordMinDistanceM &&
+                        it.settings.liveIntervalS == s.liveIntervalS && it.settings.forceRefresh == s.forceRefresh
+                }?.settings ?: s
+            }
+        }
         callState.value = CallBehavior.entries.firstOrNull { it.name == p.getString("callBehavior", null) } ?: CallBehavior.PAUSE
         dataState.value = CallBehavior.entries.firstOrNull { it.name == p.getString("dataBehavior", null) } ?: CallBehavior.PASSIVE
         ocidKeyState.value = p.getString("openCellIdKey", "").orEmpty()
@@ -165,6 +192,8 @@ object SettingsStore {
             ?.putInt("recordMinDistanceM", next.recordMinDistanceM)
             ?.putInt("liveIntervalS", next.liveIntervalS)
             ?.putBoolean("forceRefresh", next.forceRefresh)
+            ?.putInt("recordTargetM", next.recordTargetM)
+            ?.putInt("recordMinIntervalS", next.recordMinIntervalS)
             ?.apply()
     }
 }
