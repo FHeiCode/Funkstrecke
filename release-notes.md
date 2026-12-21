@@ -1,5 +1,7 @@
-Sicherung und schnellere App
+Weniger Akku, flüssigere Karte
 
-- Neu: Einstellungen → Sicherung. „Sichern“ speichert alle Zellen, Messungen und Stationen in eine Datei, „Wiederherstellen“ liest sie wieder ein, zum Beispiel auf einem neuen Handy. Beim Wiederherstellen werden die Messdaten auf dem Handy ersetzt; vorher prüft die App die Datei und fragt nach.
-- Die App wird jetzt als Release-Version gebaut. Sie läuft flüssiger, und ihre Daten sind per USB-Debugging nicht mehr auslesbar. Das Update installiert sich wie gewohnt.
-- Geländedaten und Kartenkacheln belasten die automatische Android-Sicherung nicht mehr.
+- Im Hintergrund baut die App die Stationsliste nicht mehr bei jeder Messung neu auf. Das passiert nur noch, solange sie sichtbar ist.
+- Verdächtige Stationen werden mit viel weniger Aufwand geprüft: Genau hingesehen wird nur bei Stationen in deiner Umgebung.
+- Auswertungen laufen nicht mehr im Haupt-Thread, die Oberfläche ruckelt dadurch weniger.
+- Die Karte zeichnet Punkte nur neu, wenn sich etwas geändert hat, und verwendet Symbole wieder.
+- Neue Messungen erscheinen in Liste und Karte bis zu 2 Sekunden später als bisher.

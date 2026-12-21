@@ -44,16 +44,26 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = AppDatabase.get(app)
+
+    /** Oberfläche sichtbar (siehe [setVisible]) */
+    private val visible = MutableStateFlow(false)
+
+    fun setVisible(value: Boolean) {
+        visible.value = value
+    }
     private val dao = db.cellDao()
     private val osmDao = db.osmDao()
 
@@ -128,8 +138,11 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val before = SignalModelStore.active
+                // Im Hintergrund oder kurz nach dem Start ist die Liste noch leer: warten, statt aus nichts zu lernen.
+                val all = stations.value.ifEmpty {
+                    withTimeoutOrNull(30_000) { stations.first { it.isNotEmpty() } } ?: return@launch
+                }
                 withContext(Dispatchers.Default) {
-                    val all = stations.value
                     val references = SignalLearning.references(all)
                     val model = SignalLearning.learn(db, references)
                     val checks = SignalLearning.check(db, all, references)
@@ -229,9 +242,10 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     val stations: StateFlow<List<BaseStation>> = combine(
         combine(
-            dao.observeCells().cursorSafe(),
-            dao.observeEstimates().cursorSafe(),
-            dao.observeCentroids().cursorSafe(),
+            dao.observeCells().atMostEvery(2_000).cursorSafe(),
+            dao.observeEstimates().atMostEvery(2_000).cursorSafe(),
+            // Teuerste Abfrage (alle Messungen); nur für die Zuordnung über die PCI-Gruppe, darf etwas nachhinken.
+            dao.observeCentroids().atMostEvery(15_000).cursorSafe(),
             dao.observeOcid().cursorSafe(),
             osmIndex,
         ) { cells, estimates, centroids, ocid, osm ->
@@ -245,18 +259,25 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         // Mögliche Artefakte automatisch markieren; ausgeschaltet werden aktive automatische Markierungen entfernt.
+        // Nur solange die App sichtbar ist: Sonst hielte dieses Sammeln [stations] dauerhaft aktiv, und im
+        // Hintergrund würden bei jeder Messung alle Stationen neu aufgebaut.
         viewModelScope.launch {
-            combine(stations, SettingsStore.autoArtefacts) { list, on -> list to on }
-                .collectLatest { (list, on) ->
-                    delay(10_000)
-                    withContext(Dispatchers.IO) {
-                        if (on) {
-                            if (list.isNotEmpty()) Suspects.syncArtefacts(db, list)
-                        } else {
-                            db.suspectDao().deleteActiveAuto()
+            visible.collectLatest { on ->
+                if (!on) return@collectLatest
+                delay(10_000)
+                combine(stations, SettingsStore.autoArtefacts) { list, auto -> list to auto }
+                    .conflate()
+                    .collect { (list, auto) ->
+                        withContext(Dispatchers.IO) {
+                            if (!auto) {
+                                db.suspectDao().deleteActiveAuto()
+                            } else if (list.isNotEmpty()) {
+                                Suspects.syncArtefacts(db, list)
+                            }
                         }
+                        delay(10_000)
                     }
-                }
+            }
         }
     }
 
@@ -486,4 +507,13 @@ private fun <T> kotlinx.coroutines.flow.Flow<T>.cursorSafe(): kotlinx.coroutines
     val retry = e is IllegalStateException && e.message?.contains("CursorWindow") == true
     if (retry) kotlinx.coroutines.delay(500)
     retry
+}
+
+/**
+ * Höchstens alle [ms] ein neuer Stand; der erste kommt sofort. Room fasst Änderungen während der Pause zusammen und
+ * fragt danach einmal frisch ab, es geht also nichts verloren.
+ */
+private fun <T> Flow<T>.atMostEvery(ms: Long): Flow<T> = transform {
+    emit(it)
+    delay(ms)
 }

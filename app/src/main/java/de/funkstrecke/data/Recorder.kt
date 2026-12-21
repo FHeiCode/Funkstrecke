@@ -10,6 +10,8 @@ import de.funkstrecke.radio.EndcMode
 import de.funkstrecke.radio.EndcSnapshot
 import de.funkstrecke.util.SettingsStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -47,8 +49,9 @@ object Recorder {
         location: Location?,
         now: Long,
         endc: EndcSnapshot? = null,
-    ) {
-        if (cells.isEmpty()) return
+    ) = withContext(Dispatchers.Default) {
+        // Nicht im Haupt-Thread: Auswerten tausender Messungen ließe sonst die Oberfläche ruckeln.
+        if (cells.isEmpty()) return@withContext
         val dao = db.cellDao()
         val touched = mutableMapOf<String, String>() // groupKey -> RAT
         val mode = endc?.mode
@@ -159,7 +162,9 @@ object Recorder {
             }
         }
         // Verdächtige Stationen prüfen (höchstens einmal pro Minute).
-        if (location != null) Suspects.check(db, SettingsStore.suspectMinMeasurements.value, now)
+        if (location != null) {
+            Suspects.check(db, SettingsStore.suspectMinMeasurements.value, location.latitude to location.longitude, now)
+        }
     }
 
     /** Messungen einer Station für die Schätzung, das Band je Zelle und die Zahl übernommener Nachbarmessungen. */
@@ -225,7 +230,12 @@ object Recorder {
     fun reset() = lastEstimate.clear()
 
     /** Alle Schätzungen neu berechnen (z. B. nach einer Datenbereinigung). */
-    suspend fun recomputeAll(db: AppDatabase) {
-        db.cellDao().measuredGroups().distinctBy { it.groupKey }.forEach { updateEstimate(db, it.groupKey, it.rat) }
+    suspend fun recomputeAll(db: AppDatabase) = recomputing.withLock {
+        withContext(Dispatchers.Default) {
+            db.cellDao().measuredGroups().distinctBy { it.groupKey }.forEach { updateEstimate(db, it.groupKey, it.rat) }
+        }
     }
+
+    /** Mehrere Anlässe zugleich (neue Kachel, Lernen, Update) rechnen nacheinander statt gegeneinander. */
+    private val recomputing = Mutex()
 }

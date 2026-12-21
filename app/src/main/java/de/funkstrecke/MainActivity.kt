@@ -77,6 +77,10 @@ class MainActivity : ComponentActivity() {
             FunkTheme {
                 val nav = rememberNavController()
                 val vm: ScannerViewModel = viewModel()
+                androidx.lifecycle.compose.LifecycleStartEffect(vm) {
+                    vm.setVisible(true)
+                    onStopOrDispose { vm.setVisible(false) }
+                }
                 val backStack by nav.currentBackStackEntryAsState()
                 val route = backStack?.destination?.route
                 val showTabs = tabs.any { it.route == route }

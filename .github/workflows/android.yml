@@ -4,7 +4,6 @@ on:
   # Nur Branches: Ein neues Release legt auch einen Tag an; ohne diese Einschränkung liefe der Build doppelt.
   push:
     branches: ["**"]
-  pull_request:
   workflow_dispatch:
   # Beim Veröffentlichen eines Releases wird die APK automatisch an das Release angehängt.
   release:
