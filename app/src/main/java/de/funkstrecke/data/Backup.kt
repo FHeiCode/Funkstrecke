@@ -129,7 +129,8 @@ object Backup {
         discard(context)
         // Bereinigung und Neuberechnung für die wiederhergestellten Daten noch einmal laufen lassen.
         context.getSharedPreferences("maintenance", Context.MODE_PRIVATE).edit()
-            .remove("cleaned_stale_modem_values").remove("recomputed_with_one_place_spread").commit()
+            .remove("cleaned_stale_modem_values").remove("recomputed_with_one_place_spread")
+            .remove("split_neighbours").commit()
     }
 
     /** Vormerken und App neu starten. */

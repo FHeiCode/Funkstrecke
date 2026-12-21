@@ -127,6 +127,29 @@ interface CellDao {
     @Query("SELECT DISTINCT groupKey FROM cells WHERE rat = :rat AND arfcn = :arfcn AND pci = :pci AND cellId IS NOT NULL")
     suspend fun groupsWithCell(rat: String, arfcn: Int, pci: Int): List<String>
 
+    /** Nachbarzelle [base] und ihre Geschwister an anderen Orten („[base]|r2“ …), zuletzt gesehene zuerst */
+    @Query("SELECT id FROM cells WHERE id = :base OR (id > :base || '|r' AND id < :base || '|s') ORDER BY lastSeen DESC")
+    suspend fun neighbourIds(base: String): List<String>
+
+    @Query(
+        "SELECT EXISTS (SELECT 1 FROM measurements WHERE cellKey = :id " +
+            "AND latitude BETWEEN :south AND :north AND longitude BETWEEN :west AND :east)",
+    )
+    suspend fun measuredIn(id: String, south: Double, north: Double, west: Double, east: Double): Boolean
+
+    @Query("SELECT EXISTS (SELECT 1 FROM measurements WHERE cellKey = :id)")
+    suspend fun hasMeasurements(id: String): Boolean
+
+    @Query("SELECT * FROM measurements WHERE cellKey = :id")
+    suspend fun measurementsOfCell(id: String): List<MeasurementEntity>
+
+    @Query("UPDATE measurements SET cellKey = :newId, groupKey = :newId WHERE id IN (:ids)")
+    suspend fun moveMeasurements(ids: List<Long>, newId: String)
+
+    /** TAC-Platzhalter „unbekannt“ (16 Bit bei 4G, 24 Bit bei 5G) entfernen */
+    @Query("UPDATE cells SET area = NULL WHERE (rat = '4G' AND area >= 65534) OR (rat = '5G' AND area >= 16777214)")
+    suspend fun clearPlaceholderAreas()
+
     @Upsert
     suspend fun upsertCell(cell: CellEntity)
 

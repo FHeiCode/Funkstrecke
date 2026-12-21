@@ -666,6 +666,12 @@ private fun stationKeysFor(context: android.content.Context, stations: List<de.f
     }
     val byCell = HashMap<String, String>()
     stations.forEach { s -> s.allCellEntities.forEach { c -> byCell.putIfAbsent(c.id, s.key) } }
-    cells.forEach { c -> if (c.key !in out) byCell[c.key]?.let { out[c.key] = it } }
+    // Nachbarzellen gibt es je Gebiet einmal (NeighbourSplit): die nächste nehmen.
+    fun nearest(key: String): String? {
+        val same = stations.filter { s -> s.allCellEntities.any { it.id == key || it.id.startsWith("$key|r") } }
+        val at = here ?: return same.maxByOrNull { it.lastSeen }?.key
+        return same.minByOrNull { s -> s.estimate?.let { de.funkstrecke.data.distanceM(at.first, at.second, it.latitude, it.longitude) } ?: Double.MAX_VALUE }?.key
+    }
+    cells.forEach { c -> if (c.key !in out) (if (c.cellId != null) byCell[c.key] else nearest(c.key))?.let { out[c.key] = it } }
     return out
 }

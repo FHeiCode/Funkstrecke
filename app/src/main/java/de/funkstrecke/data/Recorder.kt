@@ -65,16 +65,18 @@ object Recorder {
         db.withTransaction {
             for (c in cells) {
                 val key = c.key
-                val group = groupKeyOf(c.rat, c.mcc, c.mnc, c.nodeId, key)
+                // Nachbarzellen ohne Cell-ID nach Ort trennen, siehe NeighbourSplit.
+                val id = if (c.cellId != null) key else NeighbourSplit.idFor(dao, key, location?.let { it.latitude to it.longitude })
+                val group = groupKeyOf(c.rat, c.mcc, c.mnc, c.nodeId, id)
                 val isAnchor = key == anchorKey
                 val connected = isAnchor && mode == EndcMode.CONNECTED
                 val available = isAnchor && (mode == EndcMode.CONNECTED || mode == EndcMode.AVAILABLE)
                 val legAnchor = if (key in legKeys && mode == EndcMode.CONNECTED) anchorGroup else null
                 val caAnchor = if (c.secondary && c.cellId == null && key !in legKeys) primaryGroup[c.rat] else null
-                val old = dao.getCell(key)
+                val old = dao.getCell(id)
                 val updated = if (old == null) {
                     CellEntity(
-                        id = key,
+                        id = id,
                         groupKey = group,
                         rat = c.rat,
                         mcc = c.mcc,
@@ -131,7 +133,7 @@ object Recorder {
                 if (location != null && c.dbm != null) {
                     dao.insertMeasurement(
                         MeasurementEntity(
-                            cellKey = key,
+                            cellKey = id,
                             groupKey = group,
                             time = now,
                             latitude = location.latitude,
@@ -190,7 +192,7 @@ object Recorder {
         val lon = own.map { it.longitude }.average()
         val adopted = cells.filter { it.cellId != null && it.arfcn != null && it.pci != null }.flatMap { c ->
             val nbKey = "${c.rat}|${c.mcc}-${c.mnc}|nb|${c.arfcn}|${c.pci}"
-            dao.measurementsForGroup(nbKey, ADOPT_MAX_PER_CELL)
+            dao.neighbourIds(nbKey).flatMap { dao.measurementsForGroup(it, ADOPT_MAX_PER_CELL) }
                 .filter { distanceM(lat, lon, it.latitude, it.longitude) <= ADOPT_RADIUS_M }
                 .map { it.copy(cellKey = c.id, groupKey = groupKey, serving = false, timingAdvance = null) }
         }
