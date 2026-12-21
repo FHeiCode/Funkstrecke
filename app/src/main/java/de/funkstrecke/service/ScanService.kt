@@ -111,7 +111,7 @@ data class LogState(
  *   frühestens nach Intervall und Mindestabstand aus den Einstellungen.
  * - Im Stand: einmal pro Minute nur die Zellen auffrischen, ohne Messpunkt.
  * - Ohne genaue Position (Zug, Tunnel): Zellen im normalen Takt weiter erfassen; die Messpunkte
- *   tragen ihre grobe Genauigkeit und werden von der Schätzung ignoriert.
+ *   tragen ihre grobe Genauigkeit; die Schätzung nutzt sie bis 100 m, schwächer gewichtet.
  *
  * Ortung bevorzugt über den Google-Standortdienst (schnellerer Fix, Rückfall auf WLAN/Mobilfunk),
  * sonst GPS und Netzwerk von Android parallel.
@@ -365,7 +365,7 @@ class ScanService : Service() {
             }
         } else {
             // Grobe Position: Zellen im normalen Takt weiter erfassen. Der Messpunkt trägt die grobe
-            // Genauigkeit und wird von der Standortschätzung (≤ 30 m) automatisch ausgelassen.
+            // Genauigkeit; die Standortschätzung nutzt ihn bis 100 m, schwächer gewichtet.
             setPhase(RecordPhase.COARSE, now)
             scan(location, now, withMeasurement = location.hasAccuracy() && accuracy <= COARSE_STORE_ACCURACY_M)
         }
@@ -559,7 +559,7 @@ class ScanService : Service() {
         private const val FAST_LOCATION_INTERVAL_MS = 1_000L
         private const val MAX_EXTRAPOLATION_S = 10.0
 
-        /** Grobe Messpunkte bis zu dieser Genauigkeit speichern (für das Protokoll; die Schätzung nutzt sie nicht). */
+        /** Grobe Messpunkte bis zu dieser Genauigkeit speichern (für das Protokoll; die Schätzung nutzt sie nur bis 100 m). */
         private const val COARSE_STORE_ACCURACY_M = 500f
 
         /** Im Stand die Zellen so oft auffrischen */

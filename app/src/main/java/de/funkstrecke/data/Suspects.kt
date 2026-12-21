@@ -33,6 +33,9 @@ data class SuspectEntity(
     val clearedAt: Long? = null,
 )
 
+/** Anzahl je Messgruppe */
+data class GroupCount(val groupKey: String, val n: Int)
+
 /** Mittelpunkt der Messorte */
 data class LatLon(val lat: Double?, val lon: Double?)
 
@@ -78,6 +81,14 @@ interface SuspectDao {
     )
     suspend fun scansNear(groupKey: String, since: Long, south: Double, north: Double, west: Double, east: Double): Int
 
+    /** Neue eigene Messungen je aktiv markierter Gruppe seit dem Markieren; Gruppen ohne neue fehlen. */
+    @Query(
+        "SELECT s.groupKey AS groupKey, COUNT(*) AS n FROM suspects s " +
+            "JOIN measurements m ON m.groupKey = s.groupKey AND m.time > s.markedAt " +
+            "WHERE s.clearedAt IS NULL GROUP BY s.groupKey",
+    )
+    suspend fun newOwnMeasurements(): List<GroupCount>
+
     @Query("DELETE FROM measurements WHERE groupKey = :groupKey")
     suspend fun deleteMeasurements(groupKey: String)
 
@@ -103,6 +114,8 @@ object Suspects {
     /** So viele Scans in der Nähe braucht es, bevor entschieden wird (bei 10 s Takt gut eineinhalb Minuten) */
     const val NEAR_MIN_SCANS = 10
     private const val CHECK_INTERVAL_MS = 60_000L
+    /** Nur Stationen in diesem Umkreis können seit der letzten Prüfung neue Scans in der Nähe haben (300 km/h × 1 min + Reserve) */
+    private const val CHECK_RADIUS_M = 10_000.0
 
     @Volatile
     private var lastCheck = 0L
@@ -172,22 +185,36 @@ object Suspects {
     /**
      * Entscheidet über alle markierten Stationen. Höchstens einmal pro Minute (wird nach jedem Aufzeichnen
      * aufgerufen). Gibt die Zahl der gelöschten Stationen zurück.
+     *
+     * Erst das Billige: eigene neue Messungen aller Markierten in einer Abfrage. Scans in der Nähe werden nur für
+     * Stationen im Umkreis der eigenen Position [here] gezählt, und die aufwendige Zählung passender
+     * Nachbarmessungen läuft nur noch, bevor wirklich gelöscht würde.
      */
-    suspend fun check(db: AppDatabase, minMeasurements: Int, now: Long = System.currentTimeMillis(), force: Boolean = false): Int {
+    suspend fun check(
+        db: AppDatabase,
+        minMeasurements: Int,
+        here: Pair<Double, Double>,
+        now: Long = System.currentTimeMillis(),
+        force: Boolean = false,
+    ): Int {
         if (!force && now - lastCheck < CHECK_INTERVAL_MS) return 0
         lastCheck = now
         val dao = db.suspectDao()
         val rows = dao.all()
         if (rows.isEmpty()) return 0
+        val own = dao.newOwnMeasurements().associate { it.groupKey to it.n }
         var removed = 0
         for ((_, group) in rows.groupBy { it.stationKey }) {
             val first = group.minBy { it.markedAt }
-            val measured = group.sumOf { newMeasurements(db, it.groupKey, it.markedAt) }
             when {
                 // Oft genug wieder gemessen: Die Station gibt es wirklich.
-                measured >= minMeasurements -> dao.clear(group.map { it.groupKey }, now)
+                group.sumOf { own[it.groupKey] ?: 0 } >= minMeasurements -> dao.clear(group.map { it.groupKey }, now)
+                distanceM(here.first, here.second, first.latitude, first.longitude) > CHECK_RADIUS_M -> Unit
+                scansNear(db, first) < NEAR_MIN_SCANS -> Unit
+                // Auch passende Nachbarmessungen bestätigen die Station.
+                group.sumOf { newMeasurements(db, it.groupKey, it.markedAt) } >= minMeasurements -> dao.clear(group.map { it.groupKey }, now)
                 // In der Nähe aufgezeichnet, aber nicht (oft genug) gehört: löschen.
-                scansNear(db, first) >= NEAR_MIN_SCANS -> {
+                else -> {
                     db.withTransaction {
                         for (s in group) {
                             dao.deleteMeasurements(s.groupKey)

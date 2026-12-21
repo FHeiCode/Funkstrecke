@@ -371,6 +371,9 @@ fun OsmMap(
         }
     }
     val fitted = remember { AtomicBoolean(false) }
+    // Symbole wiederverwenden: Über tausend Punkte haben zusammen nur wenige verschiedene.
+    val icons = remember { HashMap<List<Any?>, android.graphics.drawable.Drawable>() }
+    val drawn = remember { arrayOfNulls<List<Any>>(2) }
 
     // Eigene Position als roter Punkt (nur mit Standortfreigabe).
     val positionOverlay = remember {
@@ -494,9 +497,11 @@ fun OsmMap(
         factory = { mapView },
         modifier = modifier,
         update = { map ->
-            map.overlays.removeAll { it is Marker || it is Polygon }
+            // Punkte und Kreise nur neu anlegen, wenn sie sich geändert haben.
+            val changed = drawn[0] != dots || drawn[1] != circles
+            if (changed) map.overlays.removeAll { it is Marker || it is Polygon }
             val added = mutableListOf<Overlay>()
-            circles.forEach { c ->
+            if (changed) circles.forEach { c ->
                 added += Polygon(map).apply {
                     points = Polygon.pointsAsCircle(GeoPoint(c.latitude, c.longitude), c.radiusM)
                     fillPaint.color = if (c.dashed) android.graphics.Color.TRANSPARENT else c.color.copy(alpha = 0.12f).toArgb()
@@ -506,14 +511,16 @@ fun OsmMap(
                     setOnClickListener { _, _, _ -> false }
                 }
             }
-            dots.forEach { d ->
+            if (changed) dots.forEach { d ->
                 added += Marker(map).apply {
                     position = GeoPoint(d.latitude, d.longitude)
-                    icon = when {
-                        d.fish -> fishDrawable(context, d.color, d.sizeDp)
-                        d.mast -> mastDrawable(context, d.color, d.sizeDp)
-                        d.badge != null -> badgedDotDrawable(context, d.color, d.sizeDp, d.badge, d.badgeColor)
-                        else -> dotDrawable(context, d.color, d.sizeDp, d.hollow)
+                    icon = icons.getOrPut(listOf(d.fish, d.mast, d.badge, d.badgeColor, d.color, d.sizeDp, d.hollow)) {
+                        when {
+                            d.fish -> fishDrawable(context, d.color, d.sizeDp)
+                            d.mast -> mastDrawable(context, d.color, d.sizeDp)
+                            d.badge != null -> badgedDotDrawable(context, d.color, d.sizeDp, d.badge, d.badgeColor)
+                            else -> dotDrawable(context, d.color, d.sizeDp, d.hollow)
+                        }
                     }
                     // Das Fischchen sitzt rechts oberhalb des Stationspunkts, damit dieser sichtbar bleibt.
                     if (d.fish) setAnchor(-0.25f, 1.35f) else setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -531,6 +538,8 @@ fun OsmMap(
                 }
             }
             map.overlays.addAll(added)
+            drawn[0] = dots
+            drawn[1] = circles
             coverageOverlay.rects = coverage
             coverageOverlay.lines = lines
             // Eigene Position immer obenauf zeichnen.
