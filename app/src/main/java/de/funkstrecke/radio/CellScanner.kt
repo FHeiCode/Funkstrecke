@@ -155,8 +155,10 @@ object CellScanner {
         val base = context.getSystemService(TelephonyManager::class.java) ?: return emptyList()
         val subs = subscriptionManagers(context, base)
         val dataSub = SubscriptionManager.getDefaultDataSubscriptionId()
+        // Zu früh für eine frische Messung: nur den letzten Stand lesen (siehe ModemPace).
+        val fresh = forceRefresh && ModemPace.tryRequest(context)
         val all = subs.flatMap { (subId, tm) ->
-            val records = scanOne(context, tm, forceRefresh)
+            val records = scanOne(context, tm, fresh)
             // Ohne gültige Daten-SIM-Kennung (oder bei nur einer SIM) gelten alle als Daten-SIM.
             val isData = subId == null || dataSub == SubscriptionManager.INVALID_SUBSCRIPTION_ID || subId == dataSub
             if (isData) records else records.map { it.copy(dataSim = false, timingAdvance = null, secondary = false) }

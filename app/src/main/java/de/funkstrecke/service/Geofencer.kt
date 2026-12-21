@@ -181,7 +181,7 @@ class GeofenceReceiver : BroadcastReceiver() {
                 PauseStore.init(context)
                 if (PauseStore.isPaused()) return
                 // Geofence-Ereignisse dürfen laut Android einen Vordergrunddienst aus dem Hintergrund starten.
-                val started = runCatching { ScanService.start(context, auto = true) }.isSuccess
+                val started = runCatching { ScanService.start(context, auto = true) }.getOrDefault(false)
                 if (!started) Geofencer.notifyStartFailed(context)
             }
             Geofence.GEOFENCE_TRANSITION_ENTER -> {

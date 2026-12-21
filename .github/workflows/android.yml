@@ -62,6 +62,10 @@ jobs:
             echo "::warning::Kein Signaturschlüssel hinterlegt. Diese APK kann eine installierte Version nicht aktualisieren (siehe README)."
           fi
 
+      # Tests zuerst: Schlagen sie fehl, gibt es keine APK und kein Release.
+      - name: Tests
+        run: gradle testDebugUnitTest --stacktrace
+
       - name: APK bauen
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}

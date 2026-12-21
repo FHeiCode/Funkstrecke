@@ -34,6 +34,8 @@ import de.funkstrecke.data.Recorder
 import de.funkstrecke.radio.CellScanner
 import de.funkstrecke.radio.EndcMonitor
 import de.funkstrecke.radio.LiveScan
+import de.funkstrecke.radio.ModemPace
+import de.funkstrecke.radio.StaleDetector
 import de.funkstrecke.util.Busy
 import de.funkstrecke.util.CallBehavior
 import de.funkstrecke.util.CallGuard
@@ -157,10 +159,8 @@ class ScanService : Service() {
         de.funkstrecke.radio.Operators.init(this)
         EndcMonitor.start(this)
         autoStarted = intent?.getBooleanExtra(EXTRA_AUTO, false) == true
-        if (!LocationHelper.hasPermission(this)) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // Erst als Vordergrunddienst melden, dann alles Weitere: Beendet sich ein mit startForegroundService
+        // gestarteter Dienst vorher, wertet Android das als Absturz.
         createChannel()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
         try {
@@ -168,6 +168,10 @@ class ScanService : Service() {
         } catch (e: Exception) {
             // Z. B. fehlt „Standort: Immer zulassen“ für einen Start aus dem Hintergrund.
             if (autoStarted) Geofencer.notifyStartFailed(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!LocationHelper.hasPermission(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -210,11 +214,18 @@ class ScanService : Service() {
         GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this) == ConnectionResult.SUCCESS
 
     /**
-     * Positionsintervall: so oft wie gescannt wird, aber nie seltener als alle 10 s, damit Stillstand und
-     * Weiterfahrt schnell erkannt werden. Bei schneller Fahrt jede Sekunde, damit nach Strecke gescannt werden kann.
+     * Positionsintervall: höchstens alle 10 s, damit Stillstand und Weiterfahrt schnell erkannt werden. Bei
+     * Scan-Takten bis 10 s alle 2–3 s: Ein Scan braucht eine Position nach Ablauf der Modemgrenze (gut 10 s);
+     * mit GPS alle 10 s käme die passende erst nach 20 s. Bei schneller Fahrt jede Sekunde.
      */
-    private fun locationIntervalMs(): Long =
-        if (fastLocation) FAST_LOCATION_INTERVAL_MS else (SettingsStore.current.recordIntervalS * 1000L).coerceIn(2_000L, 10_000L)
+    private fun locationIntervalMs(): Long {
+        val scanMs = SettingsStore.current.recordIntervalS * 1000L
+        return when {
+            fastLocation -> FAST_LOCATION_INTERVAL_MS
+            scanMs <= ModemPace.LONG_MS -> scanMs.coerceIn(2_000L, 3_000L)
+            else -> 10_000L
+        }
+    }
 
     /** GPS im schnellen Takt (schnelle Fahrt) */
     private var fastLocation = false
@@ -330,7 +341,9 @@ class ScanService : Service() {
         // Takt nach Geschwindigkeit: in Fahrt nach Strecke (Zielstrecke), sonst nach Zeit. Die Geschwindigkeit
         // aus dem GPS (Doppler) ist auch bei ungenauer Position brauchbar, z. B. im ICE hinter beschichteten Scheiben.
         val speed = if (location.hasSpeed()) location.speed else null
-        if (now - lastScanAt < settings.recordIntervalMs(speed) + throttleMs - 500) return
+        // Nie öfter, als Android frische Messungen erlaubt (Display aus: alle 10 s), sonst kommt nur der alte Stand.
+        val interval = max(settings.recordIntervalMs(speed) - 500, ModemPace.limitMs(this) + ModemPace.MARGIN_MS)
+        if (now - lastScanAt < interval + throttleMs) return
 
         if (precise) {
             // Bewegung nur zählen, wenn sie größer ist als Mindestabstand UND Ungenauigkeit beider Positionen,
@@ -373,7 +386,10 @@ class ScanService : Service() {
             _lastScan.value = LiveScan(cells, now, endc)
             // Veraltete Modemwerte erkennen: Sie gehören nicht zur aktuellen Position und dürfen nicht als
             // Messpunkt gespeichert werden. Dann seltener fragen, bis das Modem wieder frisch liefert.
-            val stale = isStale(cells, location)
+            val stale = staleDetector.isStale(
+                cells, location.latitude, location.longitude,
+                if (location.hasSpeed()) location.speed else null, SystemClock.elapsedRealtime(),
+            )
             throttleMs = if (stale) (throttleMs + THROTTLE_STEP_MS).coerceAtMost(MAX_THROTTLE_MS) else (throttleMs - THROTTLE_RELAX_MS).coerceAtLeast(0L)
             if (stale) _state.update { it.copy(staleScans = it.staleScans + 1) }
             val position = if (withMeasurement && !stale) positionAtMeasurement(location, cells) else null
@@ -393,36 +409,7 @@ class ScanService : Service() {
     /** Zusätzliche Wartezeit zwischen Scans, solange das Modem veraltete Werte liefert */
     private var throttleMs = 0L
 
-    /** Werte der verbundenen Zellen und Ort des letzten Scans (Erkennung eingefrorener Werte) */
-    private var lastSignature: String? = null
-    private var lastSignatureAt: Location? = null
-
-    /**
-     * Liefert das Modem veraltete Werte? Android gibt bei zu häufigen Anfragen den zwischengespeicherten
-     * Stand zurück; bei schneller Fahrt blieben so dieselbe Zelle mit demselben Pegel und Timing Advance
-     * über 50 km stehen (Messprotokoll 20.12.2026, 94 % identische Folgemessungen).
-     * - Mit Zeitstempel des Modems: veraltet, wenn die Messung so alt ist, dass man seitdem mehr als
-     *   [STALE_MAX_SHIFT_M] gefahren ist (oder älter als [STALE_MAX_AGE_MS]).
-     * - Ohne Zeitstempel: dieselben Werte der verbundenen Zellen wie beim letzten Scan, obwohl man sich
-     *   mehr als [STALE_MIN_MOVE_M] bewegt hat.
-     */
-    private fun isStale(cells: List<CellRecord>, fix: Location): Boolean {
-        val serving = cells.filter { it.registered }
-        if (serving.isEmpty()) return false
-        val signature = serving.sortedBy { it.key }.joinToString("|") { "${it.key},${it.dbm},${it.quality},${it.sinr},${it.timingAdvance}" }
-        val previous = lastSignature
-        val previousAt = lastSignatureAt
-        lastSignature = signature
-        lastSignatureAt = fix
-        val newest = serving.mapNotNull { it.measuredAtMs }.maxOrNull()
-        if (newest != null) {
-            val ageMs = SystemClock.elapsedRealtime() - newest
-            if (ageMs < 0) return false
-            val speed = if (fix.hasSpeed()) fix.speed else 0f
-            return ageMs > STALE_MAX_AGE_MS || speed * ageMs / 1000f > STALE_MAX_SHIFT_M
-        }
-        return previous == signature && previousAt != null && fix.distanceTo(previousAt) > STALE_MIN_MOVE_M
-    }
+    private val staleDetector = StaleDetector()
 
     /**
      * Rechnet die Position mit Geschwindigkeit und Fahrtrichtung auf den Zeitpunkt der Zellmessung um.
@@ -561,12 +548,6 @@ class ScanService : Service() {
         /** Unterhalb dieser Geschwindigkeit (m/s ≈ 11 km/h) lohnt keine Hochrechnung */
         private const val MIN_EXTRAPOLATION_SPEED = 3f
 
-        /** Veraltete Modemwerte: so weit darf man seit der Messung gefahren sein */
-        private const val STALE_MAX_SHIFT_M = 200f
-        /** … und so alt darf sie höchstens sein */
-        private const val STALE_MAX_AGE_MS = 60_000L
-        /** Ohne Zeitstempel: gleiche Werte nach so viel Bewegung gelten als eingefroren */
-        private const val STALE_MIN_MOVE_M = 300f
         /** Bei veralteten Werten je Scan 2 s länger warten, höchstens 10 s; bei frischen Werten wieder 1 s weniger */
         private const val THROTTLE_STEP_MS = 2_000L
         private const val THROTTLE_RELAX_MS = 1_000L
@@ -593,12 +574,17 @@ class ScanService : Service() {
 
         private const val EXTRA_AUTO = "auto"
 
-        /** [auto] = von der Heimatbasis ausgelöst (Hinweistext in der Benachrichtigung) */
-        fun start(context: Context, auto: Boolean = false) {
+        /**
+         * [auto] = von der Heimatbasis ausgelöst (Hinweistext in der Benachrichtigung).
+         * Ohne Standortfreigabe wird gar nicht erst gestartet; dann false.
+         */
+        fun start(context: Context, auto: Boolean = false): Boolean {
+            if (!LocationHelper.hasPermission(context)) return false
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, ScanService::class.java).putExtra(EXTRA_AUTO, auto),
             )
+            return true
         }
 
         fun stop(context: Context) {

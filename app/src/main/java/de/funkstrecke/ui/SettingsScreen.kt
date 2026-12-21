@@ -175,9 +175,9 @@ fun SettingsScreen(vm: ScannerViewModel, onBack: () -> Unit, onHomeBase: () -> U
                 Hint(
                     tr(
                         "Bei schneller Fahrt wird nach Strecke statt nach Zeit gescannt, höchstens alle ${settings.recordMinIntervalS} s. " +
-                            "Im ICE gibt das etwa alle 250 m einen Messpunkt statt alle 800 m.",
+                            "Das geht nur bei eingeschaltetem Display ohne WLAN oder am Ladegerät; sonst erlaubt Android höchstens alle 10 s eine frische Messung.",
                         "When travelling fast, scans follow distance instead of time, at most every ${settings.recordMinIntervalS} s. " +
-                            "On a high-speed train this gives a point about every 250 m instead of every 800 m.",
+                            "This only works with the screen on and no Wi-Fi, or while charging; otherwise Android allows a fresh measurement at most every 10 s.",
                     ),
                 )
                 Hint(
