@@ -73,7 +73,15 @@ class BackupTest {
         db.close()
         val path = context.getDatabasePath(name)
         SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READWRITE).use {
-            it.execSQL("ALTER TABLE cells DROP COLUMN caAnchorKey")
+            // Tabelle ohne die neue Spalte anlegen (DROP COLUMN kennt das SQLite älterer Android-Versionen nicht).
+            val sql = it.rawQuery("SELECT sql FROM sqlite_master WHERE name = 'cells'", null).use { c ->
+                c.moveToFirst()
+                c.getString(0)
+            }
+            val old = sql.replace(", `caAnchorKey` TEXT", "")
+            assertFalse(old == sql)
+            it.execSQL("DROP TABLE cells")
+            it.execSQL(old)
             it.version = 9
         }
         assertEquals(1, Backup.prepare(context, zip("funkstrecke.db", path.readBytes()).inputStream()).measurements)
