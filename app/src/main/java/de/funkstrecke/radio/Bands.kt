@@ -29,9 +29,18 @@ object Bands {
         LteBand(41, "2500", 2496.0, 39650, 39650..41589),
     )
 
+    /**
+     * Der Kanal legt das LTE-Band eindeutig fest und geht deshalb vor: Manche Modems melden für jede Nachbarzelle
+     * Band 1, auch auf 800 MHz. Das gemeldete Band zählt nur, wenn die Tabelle den Kanal nicht kennt.
+     */
     fun lte(earfcn: Int?, reportedBand: Int?): BandInfo? {
-        val band = lteBands.firstOrNull { reportedBand != null && it.number == reportedBand }
-            ?: earfcn?.let { e -> lteBands.firstOrNull { e in it.range } }
+        val band = if (earfcn != null) {
+            lteBands.firstOrNull { earfcn in it.range }
+        } else {
+            lteBands.firstOrNull { it.number == reportedBand }
+        }
+        // Unbekannter Kanal, aber ein Band gemeldet, das ihn sicher nicht enthält: lieber keines.
+        if (band == null && lteBands.any { it.number == reportedBand }) return null
         if (band == null) return reportedBand?.let { BandInfo("B$it", "", null) }
         val freq = earfcn?.takeIf { it in band.range }?.let { band.fdlLow + 0.1 * (it - band.nOffset) }
         return BandInfo("B${band.number}", band.mhz, freq)
@@ -62,9 +71,10 @@ object Bands {
 
     fun nr(arfcn: Int?, reportedBand: Int?): BandInfo? {
         val freq = arfcn?.let(::nrFrequency)
-        val band = nrBands.firstOrNull { reportedBand != null && it.number == reportedBand }
+        // Bänder überlappen: das gemeldete gilt, wenn die Frequenz dazu passt.
+        val band = nrBands.firstOrNull { reportedBand != null && it.number == reportedBand && (freq == null || freq in it.dl) }
             ?: freq?.let { f -> nrBands.firstOrNull { f in it.dl } }
-        if (band == null) return reportedBand?.let { BandInfo("n$it", "", freq) }
+        if (band == null) return reportedBand?.takeIf { r -> nrBands.none { it.number == r } }?.let { BandInfo("n$it", "", freq) }
         return BandInfo("n${band.number}", band.mhz, freq)
     }
 

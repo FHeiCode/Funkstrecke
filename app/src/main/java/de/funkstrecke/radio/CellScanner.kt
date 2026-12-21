@@ -306,7 +306,7 @@ object CellScanner {
             rat = "4G",
             registered = info.isRegistered,
             mcc = mcc, mnc = mnc, plmnInferred = false,
-            area = id.tac.orNull(),
+            area = id.tac.orNull()?.takeIf { it < 65_534 }, // 65534/65535 = unbekannt
             cellId = eci,
             nodeId = eci?.shr(8),
             sector = eci?.and(0xFF)?.toInt(),
@@ -333,7 +333,7 @@ object CellScanner {
             rat = "5G",
             registered = info.isRegistered,
             mcc = id.mccString, mnc = id.mncString, plmnInferred = false,
-            area = id.tac.orNull(),
+            area = id.tac.orNull()?.takeIf { it < 16_777_214 },
             cellId = id.nci.orNull()?.validCellId("5G"),
             nodeId = null,
             sector = null,

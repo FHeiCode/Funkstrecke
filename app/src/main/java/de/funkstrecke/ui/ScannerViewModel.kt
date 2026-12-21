@@ -17,6 +17,7 @@ import de.funkstrecke.data.TaKey
 import de.funkstrecke.data.TrackingAreaMap
 import de.funkstrecke.data.buildTrackingAreas
 import de.funkstrecke.data.MeasurementEntity
+import de.funkstrecke.data.NeighbourSplit
 import de.funkstrecke.data.Recorder
 import de.funkstrecke.data.StaleCleanup
 import de.funkstrecke.data.buildStations
@@ -107,6 +108,17 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
                 val removed = runCatching { StaleCleanup.run(db) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(0)
                 if (removed > 0) prefs.edit().putBoolean(RECOMPUTE_ONE_PLACE, false).apply()
                 prefs.edit().putBoolean(CLEANED_STALE, true).putInt(CLEANED_STALE_COUNT, removed).apply()
+            }
+            // Einmalig vermischte Nachbarzellen trennen; bei einem Fehler beim nächsten Start noch einmal.
+            if (!prefs.getBoolean(SPLIT_NEIGHBOURS, false)) {
+                try {
+                    withContext(Dispatchers.Default) { NeighbourSplit.run(db) }
+                    prefs.edit().putBoolean(RECOMPUTE_ONE_PLACE, false).putBoolean(SPLIT_NEIGHBOURS, true).apply()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.e("Maintenance", "Nachbarzellen nicht getrennt", e)
+                }
             }
             // Einmalig neu rechnen, damit Schätzungen „von einem Ort“ als solche erkannt werden.
             if (!prefs.getBoolean(RECOMPUTE_ONE_PLACE, false)) {
@@ -494,6 +506,7 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMPUTE_TERRAIN = "recomputed_with_terrain"
         const val RECOMPUTE_ADOPTION = "recomputed_with_neighbour_adoption"
         const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place_spread"
+        const val SPLIT_NEIGHBOURS = "split_neighbours"
         const val CLEANED_STALE = "cleaned_stale_modem_values"
         const val CLEANED_STALE_COUNT = "cleaned_stale_modem_values_count"
     }

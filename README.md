@@ -104,6 +104,8 @@ In einer Simulation (3 Sektoren, Messrauschen 5 dB) lag der Fehler nach zwei Str
 ## Grenzen von Android
 
 - Das Handy meldet nur Zellen des Netzes seiner SIM(s), andere Betreiber nur mit einer zweiten SIM.
+- PCI und ARFCN wiederholen sich alle paar Kilometer. Eine Nachbarzelle ohne Cell-ID gilt deshalb nur als dieselbe, wenn sie schon höchstens 5 km entfernt gemessen wurde; sonst legt die App eine eigene Zelle an.
+- Das LTE-Band bestimmt die App aus dem Kanal (EARFCN), nicht aus der Angabe des Modems; manche Modems melden für jede Nachbarzelle B1.
 - Nachbarzellen melden oft nur PCI und ARFCN, keine Cell-ID. MCC/MNC übernimmt die App dann von der verbundenen Zelle (mit * markiert).
 - Timing Advance gibt es nur für die verbundene Zelle.
 - Bei 5G NSA melden viele Geräte keine NR-Zellidentität.

@@ -1,7 +1,6 @@
-Weniger Akku, flüssigere Karte
+Nachbarzellen richtig getrennt
 
-- Im Hintergrund baut die App die Stationsliste nicht mehr bei jeder Messung neu auf. Das passiert nur noch, solange sie sichtbar ist.
-- Verdächtige Stationen werden mit viel weniger Aufwand geprüft: Genau hingesehen wird nur bei Stationen in deiner Umgebung.
-- Auswertungen laufen nicht mehr im Haupt-Thread, die Oberfläche ruckelt dadurch weniger.
-- Die Karte zeichnet Punkte nur neu, wenn sich etwas geändert hat, und verwendet Symbole wieder.
-- Neue Messungen erscheinen in Liste und Karte bis zu 2 Sekunden später als bisher.
+- Nachbarzellen melden nur Kanal und PCI, und die wiederholen sich alle paar Kilometer. Bisher landeten dadurch Zellen aus verschiedenen Städten in einer, mit Positionen weit daneben. Jetzt trennt die App sie nach Ort.
+- Das LTE-Band kommt jetzt aus dem Kanal. Bisher stand bei fast allen Nachbarzellen B1, auch auf 800 MHz. Dadurch erkennt die Karte viel mehr gehörte Nachbarzellen als bekannte Stationen.
+- Die Platzhalter-TAC 65535 wird nicht mehr angezeigt.
+- Vorhandene Daten werden nach dem Update einmal bereinigt und neu gerechnet. Das dauert ein paar Minuten.
