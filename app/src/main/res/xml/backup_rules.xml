@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android-Sicherung (höchstens 25 MB): Geländedaten und Karten lassen sich neu laden und würden sie sprengen. -->
+<full-backup-content>
+    <exclude domain="file" path="terrain" />
+    <exclude domain="file" path="osmdroid" />
+    <exclude domain="file" path="crash" />
+</full-backup-content>

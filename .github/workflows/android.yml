@@ -71,7 +71,26 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleRelease --stacktrace
+
+      # Nur eine APK mit demselben Schlüssel wie das letzte Release lässt sich als Update installieren.
+      - name: Signatur mit letztem Release vergleichen
+        if: env.SIGNING_KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          if ! gh release download --repo "$GITHUB_REPOSITORY" -p funkstrecke.apk -D "$RUNNER_TEMP/last"; then
+            echo "::warning::Kein früheres Release zum Vergleichen gefunden."; exit 0
+          fi
+          cert() { "$TOOLS/apksigner" verify --print-certs "$1" | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}'; }
+          NEW=$(cert app/build/outputs/apk/release/app-release.apk)
+          OLD=$(cert "$RUNNER_TEMP/last/funkstrecke.apk")
+          "$TOOLS/aapt2" dump badging app/build/outputs/apk/release/app-release.apk | grep -E "^package|application-debuggable" || true
+          if [ -z "$NEW" ] || [ "$NEW" != "$OLD" ]; then
+            echo "::error::Anderer Signaturschlüssel als beim letzten Release"; exit 1
+          fi
+          echo "Signatur gleich wie beim letzten Release"
 
       - name: APK umbenennen
         run: |
@@ -80,9 +99,9 @@ jobs:
           else
             NAME="funkstrecke-${GITHUB_REF_NAME//\//-}.apk"
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          cp app/build/outputs/apk/release/app-release.apk "$NAME"
           # Zusätzlich fester Name: .../releases/latest/download/funkstrecke.apk zeigt immer auf das neueste Release.
-          cp app/build/outputs/apk/debug/app-debug.apk funkstrecke.apk
+          cp app/build/outputs/apk/release/app-release.apk funkstrecke.apk
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
 
       # Immer: als Artefakt am Build-Lauf (Actions → Lauf → Artifacts)

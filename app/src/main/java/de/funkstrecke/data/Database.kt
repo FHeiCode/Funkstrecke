@@ -105,6 +105,15 @@ interface CellDao {
     @Query("SELECT COUNT(*) FROM cells")
     fun observeCellCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM cells")
+    suspend fun countCells(): Int
+
+    @Query("SELECT COUNT(*) FROM measurements")
+    suspend fun countMeasurements(): Int
+
+    @Query("SELECT MAX(time) FROM measurements")
+    suspend fun lastMeasurementAt(): Long?
+
     @Query("SELECT * FROM cells WHERE id = :id")
     suspend fun getCell(id: String): CellEntity?
 
@@ -256,7 +265,7 @@ interface CellDao {
         CellEntity::class, MeasurementEntity::class, EstimateEntity::class, OcidEntity::class,
         OsmMastEntity::class, OsmTileEntity::class, SuspectEntity::class,
     ],
-    version = 10,
+    version = AppDatabase.VERSION,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -265,6 +274,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun suspectDao(): SuspectDao
 
     companion object {
+        const val VERSION = 10
+        const val NAME = "funkstrecke.db"
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -283,7 +295,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** 8 → 9: automatische Markierung möglicher Artefakte; aufgehobene Markierungen bleiben stehen. */
         /** 9 → 10: Zuordnung von Sekundärzellen (Trägerbündelung) zur Station der verbundenen Zelle. */
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -291,6 +302,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 8 → 9: automatische Markierung möglicher Artefakte; aufgehobene Markierungen bleiben stehen. */
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `suspects` ADD COLUMN `auto` INTEGER NOT NULL DEFAULT 0")
@@ -357,18 +369,21 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "funkstrecke.db",
-                )
-                    // Messdaten bleiben bei Updates erhalten: jede Schemaänderung bekommt eine Migration.
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
-                    // Nur Version 1 (altes Erfassungsformular) wird verworfen.
-                    .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
-                    .build()
-                    .also { instance = it }
+                instance ?: run {
+                    // Eine vorgemerkte Sicherung einsetzen, solange die Datenbank noch zu ist.
+                    Backup.applyPending(context.applicationContext, NAME)
+                    open(context, NAME).also { instance = it }
+                }
             }
+
+        /** Öffnet eine Datenbankdatei mit allen Migrationen; [get] liefert die eine der App. */
+        internal fun open(context: Context, name: String): AppDatabase =
+            Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, name)
+                // Messdaten bleiben bei Updates erhalten: jede Schemaänderung bekommt eine Migration.
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                // Nur Version 1 (altes Erfassungsformular) wird verworfen.
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
+                .build()
     }
 }
 
