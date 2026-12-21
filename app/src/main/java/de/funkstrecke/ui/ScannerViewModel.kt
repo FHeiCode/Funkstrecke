@@ -18,6 +18,7 @@ import de.funkstrecke.data.TrackingAreaMap
 import de.funkstrecke.data.buildTrackingAreas
 import de.funkstrecke.data.MeasurementEntity
 import de.funkstrecke.data.Recorder
+import de.funkstrecke.data.StaleCleanup
 import de.funkstrecke.data.buildStations
 import de.funkstrecke.data.distanceM
 import de.funkstrecke.locate.LocationEstimator
@@ -90,6 +91,12 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
             if (!prefs.getBoolean(RECOMPUTE_ADOPTION, false)) {
                 Recorder.recomputeAll(db)
                 prefs.edit().putBoolean(RECOMPUTE_ADOPTION, true).apply()
+            }
+            // Einmalig eingefrorene Modemwerte (2.33.0) löschen; danach muss ohnehin neu gerechnet werden.
+            if (!prefs.getBoolean(CLEANED_STALE, false)) {
+                val removed = runCatching { StaleCleanup.run(db) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrDefault(0)
+                if (removed > 0) prefs.edit().putBoolean(RECOMPUTE_ONE_PLACE, false).apply()
+                prefs.edit().putBoolean(CLEANED_STALE, true).putInt(CLEANED_STALE_COUNT, removed).apply()
             }
             // Einmalig neu rechnen, damit Schätzungen „von einem Ort“ als solche erkannt werden.
             if (!prefs.getBoolean(RECOMPUTE_ONE_PLACE, false)) {
@@ -466,6 +473,8 @@ class ScannerViewModel(app: Application) : AndroidViewModel(app) {
         const val RECOMPUTE_TERRAIN = "recomputed_with_terrain"
         const val RECOMPUTE_ADOPTION = "recomputed_with_neighbour_adoption"
         const val RECOMPUTE_ONE_PLACE = "recomputed_with_one_place_spread"
+        const val CLEANED_STALE = "cleaned_stale_modem_values"
+        const val CLEANED_STALE_COUNT = "cleaned_stale_modem_values_count"
     }
 }
 
