@@ -207,6 +207,17 @@ interface CellDao {
     @Query("SELECT DISTINCT m.groupKey AS groupKey, c.rat AS rat FROM measurements m JOIN cells c ON c.id = m.cellKey")
     suspend fun measuredGroups(): List<GroupRat>
 
+    /** Messungen der verbundenen Zellen, nach Zelle und Zeit sortiert (Suche nach eingefrorenen Werten) */
+    @Query(
+        "SELECT cellKey, time, latitude, longitude, dbm, quality, sinr, timingAdvance FROM measurements " +
+            "WHERE serving = 1 ORDER BY cellKey, time",
+    )
+    suspend fun servingSnapshots(): List<ServingSnapshot>
+
+    /** Alle Messungen ganzer Scans löschen (ein Scan = ein Zeitpunkt) */
+    @Query("DELETE FROM measurements WHERE time IN (:times)")
+    suspend fun deleteMeasurementsAt(times: List<Long>): Int
+
     @Upsert
     suspend fun upsertEstimate(estimate: EstimateEntity)
 
