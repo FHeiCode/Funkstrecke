@@ -65,12 +65,18 @@ interface SuspectDao {
     @Query("DELETE FROM suspects WHERE groupKey IN (:groupKeys)")
     suspend fun delete(groupKeys: List<String>)
 
-    /** Scans (verschiedene Zeitpunkte) seit [since] in einem Rechteck um die Station */
+    /**
+     * Scans (verschiedene Zeitpunkte) seit [since] in einem Rechteck um die Station, in denen das Handy
+     * dasselbe Netz mit derselben Technik gehört hat. Mit einer SIM eines anderen Netzes wäre die Station
+     * gar nicht zu hören; solche Scans sind kein Beleg gegen sie.
+     */
     @Query(
-        "SELECT COUNT(DISTINCT time) FROM measurements WHERE time > :since " +
-            "AND latitude BETWEEN :south AND :north AND longitude BETWEEN :west AND :east",
+        "SELECT COUNT(DISTINCT m.time) FROM measurements m JOIN cells c ON c.id = m.cellKey WHERE m.time > :since " +
+            "AND m.latitude BETWEEN :south AND :north AND m.longitude BETWEEN :west AND :east " +
+            "AND EXISTS (SELECT 1 FROM cells s WHERE s.groupKey = :groupKey " +
+            "AND s.rat = c.rat AND s.mcc IS c.mcc AND s.mnc IS c.mnc)",
     )
-    suspend fun scansNear(since: Long, south: Double, north: Double, west: Double, east: Double): Int
+    suspend fun scansNear(groupKey: String, since: Long, south: Double, north: Double, west: Double, east: Double): Int
 
     @Query("DELETE FROM measurements WHERE groupKey = :groupKey")
     suspend fun deleteMeasurements(groupKey: String)
@@ -153,7 +159,7 @@ object Suspects {
     private suspend fun scansNear(db: AppDatabase, s: SuspectEntity): Int {
         val dLat = NEAR_M / 110_540.0
         val dLon = NEAR_M / (111_320.0 * cos(Math.toRadians(s.latitude)))
-        return db.suspectDao().scansNear(s.markedAt, s.latitude - dLat, s.latitude + dLat, s.longitude - dLon, s.longitude + dLon)
+        return db.suspectDao().scansNear(s.groupKey, s.markedAt, s.latitude - dLat, s.latitude + dLat, s.longitude - dLon, s.longitude + dLon)
     }
 
     suspend fun status(db: AppDatabase, groupKeys: List<String>): Status? {

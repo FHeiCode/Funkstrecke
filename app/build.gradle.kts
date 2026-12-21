@@ -61,6 +61,11 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // Tests der reinen Logik laufen ohne Gerät; Android-Aufrufe liefern dort Standardwerte.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -87,6 +92,8 @@ dependencies {
     implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Geofencing für die Heimatbasis
     implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {
