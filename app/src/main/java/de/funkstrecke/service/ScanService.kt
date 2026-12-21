@@ -85,6 +85,8 @@ data class LogState(
     val startedAt: Long? = null,
     val scans: Int = 0,
     val measurements: Int = 0,
+    /** Scans mit veralteten Modemwerten (nicht als Messpunkt gespeichert) */
+    val staleScans: Int = 0,
     val lastFixAt: Long? = null,
     val lastAccuracyM: Float? = null,
     val waitingForGps: Boolean = false,
@@ -328,7 +330,7 @@ class ScanService : Service() {
         // Takt nach Geschwindigkeit: in Fahrt nach Strecke (Zielstrecke), sonst nach Zeit. Die Geschwindigkeit
         // aus dem GPS (Doppler) ist auch bei ungenauer Position brauchbar, z. B. im ICE hinter beschichteten Scheiben.
         val speed = if (location.hasSpeed()) location.speed else null
-        if (now - lastScanAt < settings.recordIntervalMs(speed) - 500) return
+        if (now - lastScanAt < settings.recordIntervalMs(speed) + throttleMs - 500) return
 
         if (precise) {
             // Bewegung nur zählen, wenn sie größer ist als Mindestabstand UND Ungenauigkeit beider Positionen,
@@ -369,9 +371,14 @@ class ScanService : Service() {
             val cells = CellScanner.scan(this@ScanService, forceRefresh)
             val endc = EndcMonitor.snapshot(this@ScanService, cells)
             _lastScan.value = LiveScan(cells, now, endc)
-            val position = if (withMeasurement) positionAtMeasurement(location, cells) else null
+            // Veraltete Modemwerte erkennen: Sie gehören nicht zur aktuellen Position und dürfen nicht als
+            // Messpunkt gespeichert werden. Dann seltener fragen, bis das Modem wieder frisch liefert.
+            val stale = isStale(cells, location)
+            throttleMs = if (stale) (throttleMs + THROTTLE_STEP_MS).coerceAtMost(MAX_THROTTLE_MS) else (throttleMs - THROTTLE_RELAX_MS).coerceAtLeast(0L)
+            if (stale) _state.update { it.copy(staleScans = it.staleScans + 1) }
+            val position = if (withMeasurement && !stale) positionAtMeasurement(location, cells) else null
             Recorder.record(AppDatabase.get(this@ScanService), cells, position, now, endc)
-            val measured = if (withMeasurement) cells.count { it.dbm != null } else 0
+            val measured = if (position != null) cells.count { it.dbm != null } else 0
             _state.update {
                 it.copy(
                     scans = it.scans + 1,
@@ -381,6 +388,40 @@ class ScanService : Service() {
             }
             refreshNotification(cells.size)
         }
+    }
+
+    /** Zusätzliche Wartezeit zwischen Scans, solange das Modem veraltete Werte liefert */
+    private var throttleMs = 0L
+
+    /** Werte der verbundenen Zellen und Ort des letzten Scans (Erkennung eingefrorener Werte) */
+    private var lastSignature: String? = null
+    private var lastSignatureAt: Location? = null
+
+    /**
+     * Liefert das Modem veraltete Werte? Android gibt bei zu häufigen Anfragen den zwischengespeicherten
+     * Stand zurück; bei schneller Fahrt blieben so dieselbe Zelle mit demselben Pegel und Timing Advance
+     * über 50 km stehen (Messprotokoll 20.12.2026, 94 % identische Folgemessungen).
+     * - Mit Zeitstempel des Modems: veraltet, wenn die Messung so alt ist, dass man seitdem mehr als
+     *   [STALE_MAX_SHIFT_M] gefahren ist (oder älter als [STALE_MAX_AGE_MS]).
+     * - Ohne Zeitstempel: dieselben Werte der verbundenen Zellen wie beim letzten Scan, obwohl man sich
+     *   mehr als [STALE_MIN_MOVE_M] bewegt hat.
+     */
+    private fun isStale(cells: List<CellRecord>, fix: Location): Boolean {
+        val serving = cells.filter { it.registered }
+        if (serving.isEmpty()) return false
+        val signature = serving.sortedBy { it.key }.joinToString("|") { "${it.key},${it.dbm},${it.quality},${it.sinr},${it.timingAdvance}" }
+        val previous = lastSignature
+        val previousAt = lastSignatureAt
+        lastSignature = signature
+        lastSignatureAt = fix
+        val newest = serving.mapNotNull { it.measuredAtMs }.maxOrNull()
+        if (newest != null) {
+            val ageMs = SystemClock.elapsedRealtime() - newest
+            if (ageMs < 0) return false
+            val speed = if (fix.hasSpeed()) fix.speed else 0f
+            return ageMs > STALE_MAX_AGE_MS || speed * ageMs / 1000f > STALE_MAX_SHIFT_M
+        }
+        return previous == signature && previousAt != null && fix.distanceTo(previousAt) > STALE_MIN_MOVE_M
     }
 
     /**
@@ -442,7 +483,8 @@ class ScanService : Service() {
                 CallBehavior.NORMAL -> ""
             }
         }
-        updateNotification(tr("$call$situation · ${s.scans} Scans · ${s.measurements} Messwerte · $cellCount Zellen", "$call$situation · ${s.scans} scans · ${s.measurements} measurements · $cellCount cells"))
+        val stale = if (s.staleScans > 0) tr(" · ${s.staleScans} veraltet", " · ${s.staleScans} stale") else ""
+        updateNotification(tr("$call$situation · ${s.scans} Scans · ${s.measurements} Messwerte$stale · $cellCount Zellen", "$call$situation · ${s.scans} scans · ${s.measurements} measurements$stale · $cellCount cells"))
     }
 
     private fun createChannel() {
@@ -518,6 +560,17 @@ class ScanService : Service() {
 
         /** Unterhalb dieser Geschwindigkeit (m/s ≈ 11 km/h) lohnt keine Hochrechnung */
         private const val MIN_EXTRAPOLATION_SPEED = 3f
+
+        /** Veraltete Modemwerte: so weit darf man seit der Messung gefahren sein */
+        private const val STALE_MAX_SHIFT_M = 200f
+        /** … und so alt darf sie höchstens sein */
+        private const val STALE_MAX_AGE_MS = 60_000L
+        /** Ohne Zeitstempel: gleiche Werte nach so viel Bewegung gelten als eingefroren */
+        private const val STALE_MIN_MOVE_M = 300f
+        /** Bei veralteten Werten je Scan 2 s länger warten, höchstens 10 s; bei frischen Werten wieder 1 s weniger */
+        private const val THROTTLE_STEP_MS = 2_000L
+        private const val THROTTLE_RELAX_MS = 1_000L
+        private const val MAX_THROTTLE_MS = 10_000L
 
         /** Schneller GPS-Takt ab 30 km/h, zurück unter 20 km/h */
         private const val FAST_ON_SPEED = 8.3f

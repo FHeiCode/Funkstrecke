@@ -1,5 +1,6 @@
-Messtakt nach Geschwindigkeit
+Veraltete Modemwerte bei schneller Fahrt
 
-- In Fahrt misst die App nach Strecke statt nach Zeit: Ausgewogen alle 150 m (höchstens alle 3 s), Genau alle 50 m (höchstens alle 2 s), Sparsam alle 400 m (höchstens alle 5 s). Im ICE gibt das etwa alle 250 m einen Messpunkt statt alle 800 m.
-- Ab 30 km/h fragt die App das GPS jede Sekunde ab, unter 20 km/h wieder im normalen Takt.
-- Neue Einstellung „In Fahrt scannen alle“ (aus, 50, 150, 400 m). Zu Fuß und im Stand ändert sich nichts.
+- Seit 2.33.0 fragt die App bei schneller Fahrt alle 3–5 s nach den Zellen. Android lieferte dann oft nur den zwischengespeicherten Stand: dieselbe Zelle mit demselben Pegel und Timing Advance über bis zu 65 km. Daraus ließ sich keine Station orten.
+- Solche veralteten Werte werden jetzt erkannt und nicht mehr als Messpunkt gespeichert.
+- Die App fragt dann automatisch seltener (bis zu 10 s länger), bis das Modem wieder frische Werte liefert.
+- Die Benachrichtigung zeigt, wie viele Scans veraltet waren.
