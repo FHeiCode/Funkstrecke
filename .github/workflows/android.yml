@@ -71,7 +71,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleRelease --stacktrace
 
       - name: APK umbenennen
         run: |
@@ -80,9 +80,9 @@ jobs:
           else
             NAME="funkstrecke-${GITHUB_REF_NAME//\//-}.apk"
           fi
-          cp app/build/outputs/apk/debug/app-debug.apk "$NAME"
+          cp app/build/outputs/apk/release/app-release.apk "$NAME"
           # Zusätzlich fester Name: .../releases/latest/download/funkstrecke.apk zeigt immer auf das neueste Release.
-          cp app/build/outputs/apk/debug/app-debug.apk funkstrecke.apk
+          cp app/build/outputs/apk/release/app-release.apk funkstrecke.apk
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
 
       # Immer: als Artefakt am Build-Lauf (Actions → Lauf → Artifacts)

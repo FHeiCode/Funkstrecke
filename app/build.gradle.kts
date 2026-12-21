@@ -49,7 +49,8 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (signingKeystore != null) signingConfig = signingConfigs.getByName("funkstrecke")
+            // Ohne Schlüssel (z. B. in einem Fork) mit dem Debug-Schlüssel, damit die APK installierbar bleibt.
+            signingConfig = signingConfigs.getByName(if (signingKeystore != null) "funkstrecke" else "debug")
         }
     }
 
@@ -65,6 +66,7 @@ android {
     // Tests der reinen Logik laufen ohne Gerät; Android-Aufrufe liefern dort Standardwerte.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -94,6 +96,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Datenbank-Tests (Sicherung, Migration) auf dem Rechner statt auf einem Gerät
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }
 
 kotlin {

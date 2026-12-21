@@ -295,6 +295,10 @@ fun SettingsScreen(vm: ScannerViewModel, onBack: () -> Unit, onHomeBase: () -> U
                 TerrainSettings(vm)
             }
 
+            Section(tr("Sicherung", "Backup")) {
+                BackupSection()
+            }
+
             Section(tr("Messung", "Measurement")) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
