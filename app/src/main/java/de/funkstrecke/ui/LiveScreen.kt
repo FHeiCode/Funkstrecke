@@ -658,7 +658,7 @@ private fun yesNo(value: Boolean?): String = when (value) {
 private fun stationKeysFor(context: android.content.Context, stations: List<de.funkstrecke.data.BaseStation>, cells: List<CellRecord>): Map<String, String> {
     if (cells.isEmpty() || stations.isEmpty()) return emptyMap()
     val out = HashMap<String, String>()
-    val here = LocationHelper.lastKnown(context)?.let { it.latitude to it.longitude }
+    val here = LocationHelper.recent(context)?.let { it.latitude to it.longitude }
     val matches = de.funkstrecke.data.matchLiveCells(stations.filter { it.estimate != null }, cells, here)
     for ((key, m) in matches.byStation) {
         out[m.cell.key] = key

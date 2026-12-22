@@ -1,6 +1,4 @@
-Nachbarzellen richtig getrennt
+Weniger falsche Nachbarn auf der Karte
 
-- Nachbarzellen melden nur Kanal und PCI, und die wiederholen sich alle paar Kilometer. Bisher landeten dadurch Zellen aus verschiedenen Städten in einer, mit Positionen weit daneben. Jetzt trennt die App sie nach Ort.
-- Das LTE-Band kommt jetzt aus dem Kanal. Bisher stand bei fast allen Nachbarzellen B1, auch auf 800 MHz. Dadurch erkennt die Karte viel mehr gehörte Nachbarzellen als bekannte Stationen.
-- Die Platzhalter-TAC 65535 wird nicht mehr angezeigt.
-- Vorhandene Daten werden nach dem Update einmal bereinigt und neu gerechnet. Das dauert ein paar Minuten.
+- Nachbarzellen werden nur noch Stationen im Umkreis von 3 km zugeordnet statt 10 km. Weiter weg war die gleiche Kombination aus Kanal und PCI meist Zufall.
+- Eine veraltete eigene Position (über 1 Minute) wird dafür nicht mehr verwendet. Dann zählt der Abstand zur verbundenen Station.
