@@ -271,7 +271,7 @@ fun MapScreen(vm: ScannerViewModel, onOpen: (String) -> Unit) {
     val liveFresh = live.at?.let { System.currentTimeMillis() - it < LIVE_MAX_AGE_MS } == true
     val liveCells = if (showLive && liveFresh && !livePaused) live.cells else emptyList()
     val liveResult = remember(located, liveCells) {
-        val here = LocationHelper.lastKnown(context)?.let { it.latitude to it.longitude }
+        val here = LocationHelper.recent(context)?.let { it.latitude to it.longitude }
         matchLiveCells(located, liveCells, here)
     }
     val liveMatches = liveResult.byStation

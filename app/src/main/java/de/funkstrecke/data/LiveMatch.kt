@@ -22,8 +22,12 @@ data class LiveMatches(
     }
 }
 
-/** „In der Nähe“: Höchstabstand der Station zur eigenen Position (ersatzweise zur verbundenen Station). */
-const val NEIGHBOUR_MATCH_MAX_M = 10_000.0
+/**
+ * Höchstabstand der Station zur eigenen Position (ersatzweise zur verbundenen Station). ARFCN und PCI wiederholen
+ * sich: Gegen zufällige PCIs gerechnet (Messprotokoll 21.12.2026, Deutschland) sind bis 3 km insgesamt etwa 5 % der
+ * Treffer falsch, zwischen 3 und 4 km etwa ein Drittel, darüber die meisten.
+ */
+const val NEIGHBOUR_MATCH_MAX_M = 3_000.0
 
 /**
  * Ordnet die Zellen eines Live-Scans den verorteten Stationen zu.
@@ -35,7 +39,7 @@ const val NEIGHBOUR_MATCH_MAX_M = 10_000.0
  *    - eine Zelle mit gleicher Technik, gleichem Band, gleichem ARFCN und gleicher PCI hat und
  *    - höchstens [NEIGHBOUR_MATCH_MAX_M] von [here] (eigene Position, sonst verbundene Station) entfernt ist.
  *    Bei mehreren Treffern (PCI-Wiederholung) gewinnt die nächste; Stationen, die diese Zelle mit
- *    Cell-ID kennen, gehen vor. Ohne jeden Bezugspunkt gewinnt die zuletzt gesehene.
+ *    Cell-ID kennen, gehen vor. Ohne jeden Bezugspunkt wird nichts zugeordnet.
  *    Mögliche Artefakte und Stationen, deren Position nur ein Schwerpunkt der Messorte ist (außer
  *    zuverlässige), werden nie als Nachbar markiert.
  */
@@ -73,12 +77,10 @@ fun matchLiveCells(located: List<BaseStation>, live: List<CellRecord>, here: Pai
                 (r.mcc == null || r.mnc == null || s.mcc == null || s.mnc == null || (r.mcc == s.mcc && r.mnc == s.mnc))
         }
         if (candidates.isEmpty()) continue
-        fun pick(list: List<BaseStation>): BaseStation? = if (reference != null) {
+        fun pick(list: List<BaseStation>): BaseStation? = reference?.let {
             list.mapNotNull { st -> st.estimate?.let { e -> st to distanceM(reference.first, reference.second, e.latitude, e.longitude) } }
                 .filter { it.second <= NEIGHBOUR_MATCH_MAX_M }
                 .minByOrNull { it.second }?.first
-        } else {
-            list.maxByOrNull { it.lastSeen }
         }
         val identified = candidates.filter { (_, c) -> c.cellId != null }.map { it.first }.distinctBy { it.key }
         val others = candidates.filter { (_, c) -> c.cellId == null }.map { it.first }.distinctBy { it.key }

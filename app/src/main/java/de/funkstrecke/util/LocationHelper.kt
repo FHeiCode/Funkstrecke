@@ -36,6 +36,11 @@ object LocationHelper {
             .maxByOrNull { it.time }
     }
 
+    /** Letzte bekannte Position, wenn sie höchstens [maxAgeMs] alt ist: In Fahrt ist eine ältere schon Kilometer entfernt. */
+    fun recent(context: Context, maxAgeMs: Long = 60_000L): Location? = lastKnown(context)?.takeIf {
+        android.os.SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos <= maxAgeMs * 1_000_000L
+    }
+
     /** Aktuelle Position (höchstens 20 s warten), sonst die letzte bekannte. */
     @SuppressLint("MissingPermission")
     suspend fun currentLocation(context: Context): Location? {
