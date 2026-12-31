@@ -466,7 +466,11 @@ class ScanService : Service() {
         } else {
             when (reason.second) {
                 CallBehavior.PAUSE -> tr("${reason.first}: Scans pausiert · ", "${reason.first}: scans paused · ")
-                CallBehavior.PASSIVE -> tr("${reason.first}: nur Mitlesen · ", "${reason.first}: listening only · ")
+                CallBehavior.PASSIVE -> if (s.busy == Busy.DATA) {
+                    tr("${reason.first}: höchstens alle 10 s · ", "${reason.first}: at most every 10 s · ")
+                } else {
+                    tr("${reason.first}: nur Mitlesen · ", "${reason.first}: listening only · ")
+                }
                 CallBehavior.NORMAL -> ""
             }
         }

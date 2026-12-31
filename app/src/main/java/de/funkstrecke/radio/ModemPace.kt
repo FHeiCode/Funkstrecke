@@ -9,8 +9,7 @@ import android.os.SystemClock
 
 /**
  * Wie oft Android frische Zellmessungen erlaubt (AOSP, DeviceStateMonitor): alle 2 s bei eingeschaltetem
- * Display ohne WLAN oder am Ladegerät, sonst nur alle 10 s. Wer öfter fragt, bekommt den alten Stand. Im
- * Messprotokoll vom 19./20.12.2026 waren so bei 4–7 s Abstand 97 % der Scans eingefroren.
+ * Display ohne WLAN oder am Ladegerät, sonst nur alle 10 s. Wer öfter fragt, bekommt den alten Stand.
  */
 object ModemPace {
     const val SHORT_MS = 2_000L
@@ -21,6 +20,9 @@ object ModemPace {
 
     @Volatile
     private var lastRequestAt = 0L
+
+    /** Zeit seit der letzten Bitte um eine frische Messung */
+    fun sinceRequestMs(): Long = if (lastRequestAt == 0L) Long.MAX_VALUE else SystemClock.elapsedRealtime() - lastRequestAt
 
     /** Mindestabstand für diesen Gerätezustand */
     fun limitMs(screenOn: Boolean, wifi: Boolean, charging: Boolean): Long =

@@ -217,7 +217,7 @@ fun SettingsScreen(vm: ScannerViewModel, onBack: () -> Unit, onHomeBase: () -> U
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                BehaviorChoices(dataBehavior, { it.dataDescription }, SettingsStore::setDataBehavior)
+                BehaviorChoices(dataBehavior, { it.dataDescription }, SettingsStore::setDataBehavior) { it.dataLabel }
             }
 
             Section(tr("SIM-Karten", "SIM cards")) {
@@ -441,6 +441,7 @@ private fun BehaviorChoices(
     selected: CallBehavior,
     description: (CallBehavior) -> String,
     onSelect: (CallBehavior) -> Unit,
+    label: (CallBehavior) -> String = { it.label },
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CallBehavior.entries.forEach { b ->
@@ -454,7 +455,7 @@ private fun BehaviorChoices(
                 ),
             ) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(b.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(label(b), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(description(b), style = MaterialTheme.typography.bodySmall)
                 }
             }
