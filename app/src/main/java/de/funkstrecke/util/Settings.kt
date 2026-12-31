@@ -51,8 +51,8 @@ enum class ScanPreset(private val de: String, private val en: String, private va
     SAVER(
         "Sparsam",
         "Saver",
-        "Scan alle 30 s nach 50 m Bewegung, in Fahrt alle 400 m (höchstens alle 5 s), Zellwerte aus dem Zwischenspeicher des Modems.",
-        "Scan every 30 s after 50 m of movement, when travelling every 400 m (at most every 5 s), cell values from the modem cache.",
+        "Scan alle 30 s nach 50 m Bewegung, in Fahrt alle 400 m (höchstens alle 5 s), Zellwerte meist aus dem Zwischenspeicher des Modems, etwa alle 30 s frisch gemessen.",
+        "Scan every 30 s after 50 m of movement, when travelling every 400 m (at most every 5 s), cell values mostly from the modem cache, freshly measured about every 30 s.",
         ScanSettings(recordIntervalS = 30, recordMinDistanceM = 50, liveIntervalS = 15, forceRefresh = false, recordTargetM = 400, recordMinIntervalS = 5),
     ),
     ;

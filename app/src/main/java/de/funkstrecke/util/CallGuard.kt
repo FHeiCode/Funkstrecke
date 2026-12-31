@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.net.TrafficStats
 import android.os.Process
 import android.os.SystemClock
+import de.funkstrecke.radio.ModemPace
 
 /** Was beim Scannen passiert, während telefoniert oder viel übertragen wird. */
 enum class CallBehavior {
@@ -19,6 +20,9 @@ enum class CallBehavior {
             PASSIVE -> tr("Nur mitlesen", "Listen only")
             NORMAL -> tr("Weiter scannen", "Keep scanning")
         }
+
+    /** Bezeichnung in der Auswahl für Datenverkehr */
+    val dataLabel: String get() = if (this == PASSIVE) tr("Schonend", "Gentle") else label
 
     val callDescription: String
         get() = when (this) {
@@ -43,8 +47,8 @@ enum class CallBehavior {
                 "No cell scans while lots of data is transferred. Note: that is exactly when the serving cell provides timing advance.",
             )
             PASSIVE -> tr(
-                "Scans im normalen Takt, aber ohne zusätzliche Messanforderung an das Modem. Werte können einige Sekunden alt sein.",
-                "Scans at the normal rate, but without extra measurement requests to the modem. Values may be a few seconds old.",
+                "Höchstens alle 10 s eine frische Messung. Empfohlen, auch für Fahrten mit Musik oder Navigation.",
+                "A fresh measurement at most every 10 s. Recommended, also for trips with music or navigation.",
             )
             NORMAL -> tr(
                 "Scans wie sonst. Kann auf manchen Geräten den Datendurchsatz kurz bremsen.",
@@ -67,6 +71,12 @@ object CallGuard {
     /** Mindestabstand zwischen passiven Scans während eines Gesprächs */
     const val PASSIVE_CALL_INTERVAL_MS = 30_000L
 
+    /** „Schonend“ bei Datenverkehr: höchstens so oft eine frische Messung */
+    const val GENTLE_DATA_INTERVAL_MS = 10_000L
+
+    /** Länger wird der Zwischenspeicher des Modems nie ohne frische Messung gelesen (außer im Telefonat) */
+    const val MAX_CACHED_MS = 25_000L
+
     /** Ab diesem mobilen Durchsatz gilt die Verbindung als ausgelastet: 32 kB/s ≈ 256 kbit/s */
     const val BUSY_BYTES_PER_SECOND = 32_000.0
 
@@ -88,8 +98,7 @@ object CallGuard {
     /**
      * Mobiler Datendurchsatz anderer Apps seit dem letzten Aufruf (mindestens 1 s Fenster) über der Schwelle?
      * Der eigene Verkehr (Kartenkacheln, OSM-Masten, Geländedaten) zählt nicht: Sonst schaltete schon das
-     * Laden der Karte auf „nur mitlesen“, und der zwischengespeicherte Stand des Modems enthält oft nur
-     * ein oder zwei Nachbarzellen.
+     * Laden der Karte auf „schonend“.
      */
     @Synchronized
     fun dataBusy(): Boolean {
@@ -125,14 +134,22 @@ object CallGuard {
             }
             return ScanDecision(Busy.CALL, f)
         }
-        if (dataBusy()) {
-            val f = when (SettingsStore.dataBehavior.value) {
-                CallBehavior.PAUSE -> null
-                CallBehavior.PASSIVE -> false
-                CallBehavior.NORMAL -> forceRefresh
-            }
-            return ScanDecision(Busy.DATA, f)
-        }
-        return ScanDecision(Busy.NONE, forceRefresh)
+        val sinceFresh = ModemPace.sinceRequestMs()
+        if (dataBusy()) return ScanDecision(Busy.DATA, duringData(SettingsStore.dataBehavior.value, forceRefresh, sinceFresh))
+        return ScanDecision(Busy.NONE, freshOrDue(forceRefresh, sinceFresh))
     }
+
+    /**
+     * Bei starkem Datenverkehr. „Schonend“ fragt seltener, aber es fragt: Der Zwischenspeicher des Modems
+     * erneuert sich nicht von selbst. Bis 2.34.3 las die App hier nur ihn; lief auf der Autobahn Musik oder
+     * Navigation, blieben die Werte bis zu 33 Minuten stehen (Messprotokoll 20.12.2026).
+     */
+    internal fun duringData(behavior: CallBehavior, wanted: Boolean, sinceFreshMs: Long): Boolean? = when (behavior) {
+        CallBehavior.PAUSE -> null
+        CallBehavior.PASSIVE -> if (sinceFreshMs >= GENTLE_DATA_INTERVAL_MS) true else null
+        CallBehavior.NORMAL -> freshOrDue(wanted, sinceFreshMs)
+    }
+
+    /** Auch ohne „frische Messung“ (Profil Sparsam) spätestens nach [MAX_CACHED_MS] einmal neu messen. */
+    internal fun freshOrDue(wanted: Boolean, sinceFreshMs: Long): Boolean = wanted || sinceFreshMs >= MAX_CACHED_MS
 }

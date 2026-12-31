@@ -1,4 +1,5 @@
-Weniger falsche Nachbarn auf der Karte
+Autobahn: wieder frische Messungen
 
-- Nachbarzellen werden nur noch Stationen im Umkreis von 3 km zugeordnet statt 10 km. Weiter weg war die gleiche Kombination aus Kanal und PCI meist Zufall.
-- Eine veraltete eigene Position (über 1 Minute) wird dafür nicht mehr verwendet. Dann zählt der Abstand zur verbundenen Station.
+- Lief während der Fahrt Musik, Navigation oder anderer Datenverkehr, las die App bisher nur alte Modemwerte. Auf langen Strecken wurde deshalb fast nichts aufgezeichnet. Jetzt misst sie auch dann, höchstens alle 10 s.
+- Die Einstellung für Datenverkehr heißt statt „Nur mitlesen“ jetzt „Schonend“.
+- Auch im Profil Sparsam wird etwa alle 30 s frisch gemessen.
